@@ -43,10 +43,10 @@ See [Architecture Decision Records](docs/adr/) for detailed rationale behind key
 
 ### Shadow DOM Widget Isolation
 
-The embeddable chat widget uses Shadow DOM for complete isolation:
+The embeddable chat widget uses Shadow DOM so its styles and the host page's styles stay separate:
 - Zero CSS conflicts with the host page styles
 - ~14KB minified bundle with no framework dependency
-- Security boundary: widget DOM is inaccessible to host page scripts
+- Not a security boundary: the shadow root is open, so scripts on the host page can read and change the widget
 - Drop-in embed: `<script src="widget.js" data-chatbot-id="..."></script>`
 
 ### Widget Playground
