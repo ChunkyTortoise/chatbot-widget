@@ -6,9 +6,8 @@ from google.genai import types
 from api.config import settings
 
 MAX_CHARS = 2000
-TASK_DOCUMENT = "RETRIEVAL_DOCUMENT"
-TASK_QUERY = "RETRIEVAL_QUERY"
 OUTPUT_DIM = 768
+MAX_BATCH = 100  # the API answers 400 for more texts in one request
 
 
 @lru_cache(maxsize=1)
@@ -28,30 +27,34 @@ def _vectors(result: types.EmbedContentResponse) -> list[list[float]]:
     return vectors
 
 
-async def embed(text: str, task_type: str = TASK_QUERY) -> list[float]:
-    client = _get_client()
-    result = await client.aio.models.embed_content(
+async def _embed(texts: list[str]) -> list[list[float]]:
+    result = await _get_client().aio.models.embed_content(
         model=settings.embedding_model,
-        contents=[text[:MAX_CHARS]],
-        config=types.EmbedContentConfig(
-            task_type=task_type,
-            output_dimensionality=OUTPUT_DIM,
-        ),
+        # One Content per text: gemini-embedding-2 merges a list of plain strings
+        # into a single vector.
+        contents=[types.Content(parts=[types.Part(text=t[:MAX_CHARS])]) for t in texts],
+        config=types.EmbedContentConfig(output_dimensionality=OUTPUT_DIM),
     )
-    return _vectors(result)[0]
+    vectors = _vectors(result)
+    if len(vectors) != len(texts):
+        raise RuntimeError(
+            f"Gemini returned {len(vectors)} embeddings for {len(texts)} texts"
+        )
+    return vectors
 
 
-async def embed_batch(
-    texts: list[str], task_type: str = TASK_DOCUMENT
-) -> list[list[float]]:
-    client = _get_client()
-    truncated = [t[:MAX_CHARS] for t in texts]
-    result = await client.aio.models.embed_content(
-        model=settings.embedding_model,
-        contents=truncated,
-        config=types.EmbedContentConfig(
-            task_type=task_type,
-            output_dimensionality=OUTPUT_DIM,
-        ),
-    )
-    return _vectors(result)
+# gemini-embedding-2 has no task_type setting. Google's docs put the task in the
+# text, and queries and documents must keep these matching formats:
+# https://ai.google.dev/gemini-api/docs/embeddings#task-types-embeddings-2
+async def embed(text: str) -> list[float]:
+    """Embed a search query."""
+    return (await _embed([f"task: search result | query: {text}"]))[0]
+
+
+async def embed_batch(texts: list[str]) -> list[list[float]]:
+    """Embed document chunks, one vector per text, in the same order."""
+    documents = [f"title: none | text: {t}" for t in texts]
+    vectors: list[list[float]] = []
+    for start in range(0, len(documents), MAX_BATCH):
+        vectors += await _embed(documents[start : start + MAX_BATCH])
+    return vectors

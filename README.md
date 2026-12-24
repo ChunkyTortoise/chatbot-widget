@@ -99,7 +99,7 @@ Each chatbot has a page in the dashboard with:
 |-------|-----------|
 | **API** | FastAPI, Python 3.12+, async SQLAlchemy, Pydantic v2 |
 | **LLM** | Claude Sonnet (Anthropic) |
-| **Embeddings** | Gemini Embedding via `google-genai` (768-dim) |
+| **Embeddings** | Google `gemini-embedding-2` via `google-genai` (768-dim) |
 | **Vector Store** | pgvector on PostgreSQL 16 |
 | **Cache / State** | Redis 7 (rate limits, quotas, subscription state) |
 | **Auth** | Supabase JWT (signup/login/me) |
@@ -206,7 +206,7 @@ Prices come from your own Stripe price IDs.
 | `DATABASE_URL` | Yes | PostgreSQL connection string (`postgresql+asyncpg://...`) |
 | `REDIS_URL` | Yes | Redis connection string |
 | `ANTHROPIC_API_KEY` | Yes | Anthropic API key for Claude |
-| `GEMINI_API_KEY` | Yes* | Gemini API key for embeddings (required for RAG) |
+| `GEMINI_API_KEY` | Yes* | Gemini API key for embeddings (required for RAG). Google's free tier embeds 100 texts a minute, so a document of more than about 100 chunks (roughly 40,000 characters) fails there |
 | `ADMIN_KEY` | Yes | Protects admin management endpoints (`X-Admin-Key` header) |
 | `SECRET_KEY` | Yes | Application secret key |
 | `SUPABASE_URL` | Yes* | Supabase project URL (required for auth) |
