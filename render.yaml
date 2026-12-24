@@ -21,7 +21,7 @@ services:
       - key: SECRET_KEY
         generateValue: true
       - key: DEMO_MODE
-        value: true
+        value: "false"
       - key: ENVIRONMENT
         value: production
 
