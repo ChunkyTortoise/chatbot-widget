@@ -112,3 +112,13 @@ def test_startup_error_does_not_print_setting_values():
         _settings(admin_key="", stripe_webhook_secret="whsec_printed")
     assert "whsec_printed" not in str(error.value)
     assert "input_value" not in str(error.value)
+
+
+def test_compose_waits_for_the_database_and_redis():
+    services = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]
+    for name in ("db", "redis"):
+        assert services[name].get("healthcheck", {}).get("test")
+        assert services["api"]["depends_on"][name]["condition"] == "service_healthy"
+    for line in (ROOT / "README.md").read_text().splitlines():
+        if line.startswith("docker compose up") and "db redis" in line:
+            assert "--wait" in line

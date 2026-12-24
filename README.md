@@ -1,6 +1,6 @@
 > Historical learning project, not representative of current production work. Start here: [llm-reviewer-path](https://github.com/ChunkyTortoise/llm-reviewer-path) and [DocExtract](https://github.com/ChunkyTortoise/docextract).
 
-![Tests](https://img.shields.io/badge/CI%20tests-170%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/CI%20tests-171%20passing-brightgreen)
 ![Python](https://img.shields.io/badge/python-3.12%2B-blue)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.141-009688)
 ![Next.js](https://img.shields.io/badge/Next.js-16.2-000000)
@@ -36,7 +36,7 @@ pytest tests -q
 Then chat through the widget. PostgreSQL and Redis run in Docker, and a small stub ([`tests/stub_model.py`](tests/stub_model.py)) stands in for Claude, so the answer is a fixed sentence that repeats your message:
 
 ```bash
-docker compose up -d db redis
+docker compose up -d --wait db redis
 python tests/stub_model.py &
 ANTHROPIC_BASE_URL=http://127.0.0.1:8099 ANTHROPIC_API_KEY=stub \
   ENVIRONMENT=development DEMO_MODE=true uvicorn api.main:app
@@ -255,7 +255,7 @@ python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 
 # Start infrastructure
-docker compose up -d db redis
+docker compose up -d --wait db redis
 
 # Run API
 ENVIRONMENT=development uvicorn api.main:app --reload
@@ -291,7 +291,7 @@ pytest tests/ -v
 # Widget (not part of CI)
 (cd widget && npm install && npm test)
 
-# Counts: 157 Python + 13 dashboard run in CI, plus 22 widget tests
+# Counts: 158 Python + 13 dashboard run in CI, plus 22 widget tests
 ```
 
 ## Widget Embed Options
