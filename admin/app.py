@@ -5,12 +5,11 @@ import streamlit as st
 
 st.set_page_config(page_title="Chatbot Widget Admin", page_icon="🤖", layout="wide")
 
-# The API address can come from the environment. Each user types the admin key.
-API_BASE = os.getenv("API_BASE_URL", "http://localhost:8000")
+# The API address comes from the environment only. Each user types the admin key.
+BASE = os.getenv("API_BASE_URL", "http://localhost:8000").rstrip("/")
 
 # Sidebar
 st.sidebar.title("🤖 Chatbot Widget Admin")
-api_url = st.sidebar.text_input("API URL", value=API_BASE)
 admin_key = st.sidebar.text_input("Admin Key", type="password")
 
 if not admin_key:
@@ -18,7 +17,30 @@ if not admin_key:
     st.stop()
 
 HEADERS = {"X-Admin-Key": admin_key}
-BASE = api_url.rstrip("/")
+
+
+def key_problem() -> str | None:
+    """Ask the API about the key. None if it is the right one."""
+    try:
+        reply = httpx.get(f"{BASE}/api/v1/admin/check", headers=HEADERS, timeout=10)
+    except UnicodeEncodeError:
+        return "The API did not accept this key."
+    except (httpx.HTTPError, httpx.InvalidURL):
+        return "The API did not answer. Check that it is running."
+    if reply.status_code == 204:
+        return None
+    if reply.status_code == 403:
+        return "The API did not accept this key."
+    return f"The API could not check the key (status {reply.status_code})."
+
+
+# Streamlit runs this file again on every click, so remember the accepted key.
+if st.session_state.get("accepted_key") != admin_key:
+    problem = key_problem()
+    if problem:
+        st.error(problem)
+        st.stop()
+    st.session_state["accepted_key"] = admin_key
 
 
 def api_get(path: str):

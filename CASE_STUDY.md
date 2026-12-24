@@ -83,7 +83,7 @@ Not built. The chat flow logs `conversation.started` and `message.created` at th
 
 **Ingestion Flow:**
 1. User uploads PDF/TXT via dashboard
-2. `doc_processor.py` extracts text (PyMuPDF for PDFs)
+2. `pdf_text.py` reads PDF text with PyMuPDF in a separate process with page, text and time limits
 3. `chunker.py` splits at sentence ends into chunks of about 400 characters, with up to 50 words of overlap
 4. `embedder.py` generates 768-dim vectors via Gemini Embedding API
 5. Chunks stored in `document_chunks` table with pgvector
@@ -129,7 +129,7 @@ Three tiers enforced via Redis-cached plan state:
 Python (pytest) and TypeScript (Vitest):
 
 - **Unit tests**: chat service, chunker, document processor, quotas, settings
-- **Route tests**: mock database, Redis and model
+- **Route tests**: mock database, Redis and model; the chat connection tests also run on PostgreSQL in CI
 - **Contract tests**: the widget's WebSocket path and the README's route table are checked against the routes the API serves
 - **Security tests**: rate limiting, quotas, JWT checks, API key checks, deploy defaults
 - **CI gates**: 80% coverage floor (`--cov-fail-under=80`), mypy type-checking, bandit security scan, pip-audit dependency audit

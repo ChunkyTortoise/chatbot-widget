@@ -12,12 +12,17 @@ from fastapi import (
 )
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from api.billing.quota import get_plan_limit, get_user_plan, reserve_message
 from api.client_address import client_address
 from api.config import settings
-from api.dependencies import get_db, get_redis, verify_api_key_hash
+from api.dependencies import (
+    get_db,
+    get_redis,
+    get_session_factory,
+    verify_api_key_hash,
+)
 from api.models.chatbot import Chatbot
 from api.schemas.chat import (
     MAX_SESSION_ID_LENGTH,
@@ -154,21 +159,26 @@ async def chat_websocket(
     chatbot_id: str,
     session_id: str | None = None,
     api_key: str | None = None,
-    db: AsyncSession = Depends(get_db),
+    open_session: async_sessionmaker[AsyncSession] = Depends(get_session_factory),
     redis_client: aioredis.Redis = Depends(get_redis),
 ):
-    """WebSocket streaming chat endpoint."""
-    # Resolve chatbot_id (handles "demo" string)
-    try:
-        resolved_id = await _resolve_chatbot_id(chatbot_id, db)
-    except HTTPException:
-        await websocket.close(code=4004)
-        return
+    """WebSocket streaming chat endpoint.
 
-    result = await db.execute(
-        select(Chatbot).where(Chatbot.id == resolved_id, Chatbot.is_active == True)
-    )
-    chatbot = result.scalar_one_or_none()
+    It opens a database session per message, so an idle socket holds no connection.
+    """
+    # Resolve chatbot_id (handles "demo" string)
+    async with open_session() as db:
+        try:
+            resolved_id = await _resolve_chatbot_id(chatbot_id, db)
+        except HTTPException:
+            chatbot = None
+        else:
+            result = await db.execute(
+                select(Chatbot).where(
+                    Chatbot.id == resolved_id, Chatbot.is_active == True
+                )
+            )
+            chatbot = result.scalar_one_or_none()
 
     if not chatbot:
         await websocket.close(code=4004)
@@ -226,10 +236,11 @@ async def chat_websocket(
             await websocket.send_json({"type": "start"})
 
             try:
-                async for token in stream_response(
-                    resolved_id, session_id, user_message, db
-                ):
-                    await websocket.send_json({"type": "token", "content": token})
+                async with open_session() as db:
+                    async for token in stream_response(
+                        resolved_id, session_id, user_message, db
+                    ):
+                        await websocket.send_json({"type": "token", "content": token})
                 await websocket.send_json({"type": "end"})
             except Exception as e:
                 logger.error(f"Stream error: {e}")

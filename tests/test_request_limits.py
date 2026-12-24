@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
 from jose import jwt
@@ -14,8 +15,9 @@ from starlette.datastructures import UploadFile
 from starlette.testclient import TestClient
 
 from api.config import settings
-from api.dependencies import get_db, get_redis
+from api.dependencies import get_db, get_redis, get_session_factory
 from api.main import app
+from tests.conftest import session_factory
 
 ROOT = Path(__file__).resolve().parent.parent
 MB = 1024 * 1024
@@ -77,6 +79,7 @@ def overrides(mock_db, redis):
         yield mock_db
 
     app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_session_factory] = lambda: session_factory(mock_db)
     app.dependency_overrides[get_redis] = lambda: redis
     yield
     app.dependency_overrides.clear()
@@ -466,3 +469,84 @@ def test_admin_page_asks_for_the_key(monkeypatch):
         runpy.run_path(str(ROOT / "admin" / "app.py"))
 
     assert "key-from-the-environment" not in repr(page.mock_calls)
+
+
+class Opened(Exception):
+    pass
+
+
+@pytest.fixture
+def admin_page(monkeypatch, overrides):
+    """Runs the page with these sidebar entries. Its requests go to the real API app."""
+    api = TestClient(app)
+    monkeypatch.setenv("API_BASE_URL", "http://api.test/")
+
+    def run(typed, get=None):
+        sent = []
+
+        def api_get(url, **kwargs):
+            sent.append(url)
+            if get:
+                return get(url)
+            path = url.removeprefix("http://api.test")
+            return api.get(path, headers=kwargs.get("headers"))
+
+        page = MagicMock()
+        page.session_state = {}
+        page.sidebar.text_input.side_effect = (
+            lambda label, value="", **kwargs: typed.get(label, value)
+        )
+        page.stop.side_effect = Stopped
+        page.tabs.side_effect = Opened
+        monkeypatch.setitem(sys.modules, "streamlit", page)
+        monkeypatch.setattr(httpx, "get", api_get)
+        with pytest.raises((Stopped, Opened)) as result:
+            runpy.run_path(str(ROOT / "admin" / "app.py"))
+        return result.type, sent, page
+
+    return run
+
+
+@pytest.mark.parametrize("key", ["wrong", "dev-admin-ke", "clé"])
+def test_admin_page_stays_closed_for_a_wrong_key(admin_page, key):
+    result, _, _ = admin_page({"Admin Key": key})
+    assert result is Stopped
+
+
+def test_admin_page_opens_for_the_right_key(admin_page):
+    result, sent, _ = admin_page({"Admin Key": "dev-admin-key"})
+    assert result is Opened
+    assert len(sent) == 1
+
+
+def test_admin_page_stays_closed_when_the_api_does_not_answer(admin_page):
+    def fail(url):
+        raise httpx.ConnectError(f"cannot connect to {url}")
+
+    result, _, page = admin_page({"Admin Key": "dev-admin-key"}, fail)
+    assert result is Stopped
+    assert "api.test" not in repr(page.mock_calls)
+
+
+@pytest.mark.parametrize("status", [200, 302, 404, 500])
+def test_admin_page_stays_closed_when_something_else_answers(admin_page, status):
+    result, _, _ = admin_page(
+        {"Admin Key": "dev-admin-key"}, lambda url: httpx.Response(status)
+    )
+    assert result is Stopped
+
+
+def test_admin_page_takes_the_address_from_the_environment_only(admin_page):
+    typed = {"Admin Key": "dev-admin-key", "API URL": "http://typed.test/any?x="}
+    _, sent, page = admin_page(typed)
+    assert sent and all(url.startswith("http://api.test/api/") for url in sent)
+    assert "API URL" not in repr(page.mock_calls)
+
+
+async def test_admin_key_check(overrides):
+    async with _client() as client:
+        path = "/api/v1/admin/check"
+        right = await client.get(path, headers={"X-Admin-Key": "dev-admin-key"})
+        wrong = await client.get(path, headers={"X-Admin-Key": "wrong"})
+        missing = await client.get(path)
+    assert [r.status_code for r in (right, wrong, missing)] == [204, 403, 422]

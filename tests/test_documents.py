@@ -72,20 +72,20 @@ async def test_list_documents_requires_auth(client, chatbot_id):
     assert response.status_code == 401
 
 
-def test_extract_text_from_txt():
+async def test_extract_text_from_txt():
     """Test text extraction from plain text files."""
     from api.routes.documents import _extract_text
     content = b"Hello, world!\nSecond line."
-    result = _extract_text(content, "test.txt")
+    result = await _extract_text(content, "test.txt")
     assert "Hello" in result
     assert "Second line" in result
 
 
-def test_extract_text_preserves_content():
+async def test_extract_text_preserves_content():
     """Text extraction should preserve all content."""
     from api.routes.documents import _extract_text
     text = "Important content here. More content. Final sentence."
-    result = _extract_text(text.encode(), "document.txt")
+    result = await _extract_text(text.encode(), "document.txt")
     assert result == text
 
 

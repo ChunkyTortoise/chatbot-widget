@@ -7,7 +7,7 @@ import redis.asyncio as aioredis
 from fastapi import Depends, Header, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from api.config import settings
 from api.models.database import AsyncSessionLocal
@@ -22,6 +22,11 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
             yield session
         finally:
             await session.close()
+
+
+def get_session_factory() -> async_sessionmaker[AsyncSession]:
+    """For a WebSocket, which outlives any one query: open a session per use."""
+    return AsyncSessionLocal
 
 
 async def get_redis() -> aioredis.Redis:

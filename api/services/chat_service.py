@@ -168,6 +168,7 @@ async def stream_response(
 
     # Build messages
     history = await get_history(conv.id, db, limit=10)
+    await db.commit()  # returns the connection to the pool while the model answers
     messages = [
         {"role": m.role, "content": m.content}
         for m in history[:-1]  # exclude the user message we just saved
