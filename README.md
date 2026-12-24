@@ -1,6 +1,6 @@
 > Historical learning project, not representative of current production work. Start here: [llm-reviewer-path](https://github.com/ChunkyTortoise/llm-reviewer-path) and [DocExtract](https://github.com/ChunkyTortoise/docextract).
 
-![Tests](https://img.shields.io/badge/CI%20tests-286%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/CI%20tests-305%20passing-brightgreen)
 ![Python](https://img.shields.io/badge/python-3.12%2B-blue)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.141-009688)
 ![Next.js](https://img.shields.io/badge/Next.js-16.2-000000)
@@ -206,7 +206,7 @@ Prices come from your own Stripe price IDs.
 | `DATABASE_URL` | Yes | PostgreSQL connection string (`postgresql+asyncpg://...`) |
 | `REDIS_URL` | Yes | Redis connection string |
 | `ANTHROPIC_API_KEY` | Yes | Anthropic API key for Claude |
-| `GEMINI_API_KEY` | Yes* | Gemini API key for embeddings (required for RAG). On Google's free tier our key was limited to 100 texts a minute. A document with more chunks than that fails there, often from 10,000 to 15,000 characters of prose. After an upgrade from an older version, [upload documents again](docs/adr/0004-gemini-embedding.md) |
+| `GEMINI_API_KEY` | Yes* | Gemini API key for embeddings (required for RAG). On Google's free tier our key was limited to 100 texts a minute, shared by uploads and chat questions. A document with more than 100 chunks (often from 10,000 to 15,000 characters of prose) is sent in several requests. A rate-limited request is retried up to 5 times over at least a minute, then the document shows as failed. A chat question is not retried: it is answered without the documents. After an upgrade from an older version, [upload documents again](docs/adr/0004-gemini-embedding.md) |
 | `ADMIN_KEY` | Yes | Protects admin management endpoints (`X-Admin-Key` header) |
 | `SECRET_KEY` | Yes | Application secret key |
 | `SUPABASE_URL` | Yes* | Supabase project URL (required for auth) |
@@ -313,7 +313,7 @@ pytest tests/ -v
 # Widget (not part of CI)
 (cd widget && npm install && npm test)
 
-# Counts: 273 Python + 13 dashboard run in CI, plus 22 widget tests.
+# Counts: 292 Python + 13 dashboard run in CI, plus 22 widget tests.
 # Two of the Python tests need PostgreSQL (DATABASE_URL set) and one needs Linux.
 ```
 

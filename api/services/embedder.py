@@ -1,13 +1,22 @@
+import asyncio
+import logging
+import math
 from functools import lru_cache
 
 from google import genai
-from google.genai import types
+from google.genai import errors, types
 
 from api.config import settings
 
 MAX_CHARS = 2000
 OUTPUT_DIM = 768
 MAX_BATCH = 100  # the API answers 400 for more texts in one request
+# Waits before each retry of a rate-limited document batch. Together they pass the
+# one-minute quota window even when Google asks for only a few seconds.
+BACKOFF_SECONDS = (2, 4, 8, 16, 32)
+MAX_WAIT_SECONDS = 60  # a longer retryDelay is not a per-minute limit
+
+logger = logging.getLogger(__name__)
 
 
 @lru_cache(maxsize=1)
@@ -43,6 +52,51 @@ async def _embed(texts: list[str]) -> list[list[float]]:
     return vectors
 
 
+def _retry_delay(error: errors.APIError) -> float:
+    """Seconds in the error's RetryInfo.retryDelay ("2s"), or 0 if unreadable."""
+    try:
+        for detail in error.details["error"]["details"]:
+            if detail.get("@type", "").endswith("google.rpc.RetryInfo"):
+                seconds = float(detail["retryDelay"].removesuffix("s"))
+                return seconds if math.isfinite(seconds) else 0.0
+    except (AttributeError, KeyError, TypeError, ValueError):
+        pass
+    return 0.0
+
+
+async def _embed_with_retry(texts: list[str]) -> list[list[float]]:
+    """Embed one document batch, waiting out Google's rate limit a few times.
+
+    Written here because the SDK's retry_options backs off without reading retryDelay.
+    """
+    for retry, backoff in enumerate(BACKOFF_SECONDS):
+        try:
+            return await _embed(texts)
+        except errors.APIError as e:
+            if e.code != 429:
+                raise
+            asked = _retry_delay(e)
+            if asked > MAX_WAIT_SECONDS:
+                raise RuntimeError(
+                    f"Gemini asked to wait {asked:.0f} seconds. "
+                    f"Upload the document again later. {e}"
+                ) from e
+            wait = max(asked, backoff)
+            logger.warning(
+                f"Gemini rate limit, retry {retry + 1} in {wait:.0f} seconds"
+            )
+            await asyncio.sleep(wait)
+    try:
+        return await _embed(texts)
+    except errors.APIError as e:
+        if e.code != 429:
+            raise
+        raise RuntimeError(
+            f"Gemini still answered 429 after {len(BACKOFF_SECONDS)} retries. "
+            f"Upload the document again later. {e}"
+        ) from e
+
+
 # gemini-embedding-2 has no task_type setting. Google's docs put the task in the
 # text, and queries and documents must keep these matching formats:
 # https://ai.google.dev/gemini-api/docs/embeddings#task-types-embeddings-2
@@ -52,9 +106,12 @@ async def embed(text: str) -> list[float]:
 
 
 async def embed_batch(texts: list[str]) -> list[list[float]]:
-    """Embed document chunks, one vector per text, in the same order."""
+    """Embed document chunks, one vector per text, in the same order.
+
+    Retries a rate limit. embed() does not, so a chat question never waits.
+    """
     documents = [f"title: none | text: {t}" for t in texts]
     vectors: list[list[float]] = []
     for start in range(0, len(documents), MAX_BATCH):
-        vectors += await _embed(documents[start : start + MAX_BATCH])
+        vectors += await _embed_with_retry(documents[start : start + MAX_BATCH])
     return vectors

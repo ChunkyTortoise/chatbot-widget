@@ -93,7 +93,7 @@ Not built. The chat flow logs `conversation.started` and `message.created` at th
 2. Message embedded via Gemini (same model as ingestion)
 3. `retriever.py` performs cosine similarity search against chatbot's chunks
 4. Top-5 chunks added as context in front of the user message sent to Claude
-5. If the best chunk distance is above 0.7, or the user asks for a person, the chat code marks the conversation for human review in memory only. No table stores the mark, and nobody is notified
+5. If the best chunk distance is above 0.7, the question cannot be embedded, or the user asks for a person, the chat code marks the conversation for human review in memory only. No table stores the mark, and nobody is notified
 
 ---
 
