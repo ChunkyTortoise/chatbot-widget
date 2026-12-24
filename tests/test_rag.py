@@ -110,4 +110,5 @@ class TestEmbedder:
 
             call_kwargs = mock_client.aio.models.embed_content.call_args
             passed_contents = call_kwargs.kwargs.get("contents") or call_kwargs[1].get("contents") or call_kwargs[0][1]
+            passed_contents = [c.parts[0].text for c in passed_contents]
             assert len(passed_contents[0]) <= MAX_CHARS

@@ -96,7 +96,7 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
 
     # RAG settings
-    embedding_model: str = "gemini-embedding-2-preview"
+    embedding_model: str = "gemini-embedding-2"
     embedding_dim: int = 768
     retrieval_top_k: int = 5
     chunk_size: int = 400
