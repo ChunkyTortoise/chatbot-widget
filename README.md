@@ -1,6 +1,6 @@
 > Historical learning project, not representative of current production work. Start here: [llm-reviewer-path](https://github.com/ChunkyTortoise/llm-reviewer-path) and [DocExtract](https://github.com/ChunkyTortoise/docextract).
 
-![Tests](https://img.shields.io/badge/CI%20tests-277%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/CI%20tests-280%20passing-brightgreen)
 ![Python](https://img.shields.io/badge/python-3.12%2B-blue)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.141-009688)
 ![Next.js](https://img.shields.io/badge/Next.js-16.2-000000)
@@ -23,7 +23,7 @@ The widget opens a WebSocket to `/api/v1/ws/chat/{id}` on the host its script wa
 
 ## Try it without an API key
 
-Run the Python tests. They need Python 3.12 and no database, key or network service (two tests that use PostgreSQL are skipped):
+Run the Python tests. They need Python 3.12 and no database, key or network service (the few that need PostgreSQL or Linux are skipped):
 
 ```bash
 git clone https://github.com/ChunkyTortoise/chatbot-widget.git
@@ -313,8 +313,8 @@ pytest tests/ -v
 # Widget (not part of CI)
 (cd widget && npm install && npm test)
 
-# Counts: 264 Python + 13 dashboard run in CI, plus 22 widget tests.
-# Two of the Python tests need PostgreSQL. They run when DATABASE_URL is set.
+# Counts: 267 Python + 13 dashboard run in CI, plus 22 widget tests.
+# Two of the Python tests need PostgreSQL (DATABASE_URL set) and one needs Linux.
 ```
 
 ## Widget Embed Options

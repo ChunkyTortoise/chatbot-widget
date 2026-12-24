@@ -1,6 +1,9 @@
 """Reading an uploaded PDF is bounded and does not stop other requests."""
 
 import asyncio
+import signal
+import subprocess
+import sys
 import time
 import uuid
 from unittest.mock import MagicMock, patch
@@ -18,12 +21,15 @@ def _pdf(pages=1, line="Opening hours are 9 to 5.") -> bytes:
     return doc.tobytes()
 
 
-def _slow_pdf(pages=SLOW_PAGES) -> bytes:
+TEXT = b"BT /helv 1 Tf 72 72 Td (" + b"a" * 60 + b") Tj ET\n"
+NO_TEXT = b"q 1 0 0 1 0 0 cm BT /helv 1 Tf ET Q\n"
+
+
+def _slow_pdf(pages=SLOW_PAGES, line=TEXT) -> bytes:
     """Small file, slow to read: every page shares one long content stream."""
     doc = fitz.open()
     doc.new_page().insert_text((72, 72), "x")
     content = doc[0].get_contents()[0]
-    line = b"BT /helv 1 Tf 72 72 Td (" + b"a" * 60 + b") Tj ET\n"
     doc.update_stream(content, line * 700)
     for _ in range(pages - 1):
         doc.fullcopy_page(0)
@@ -126,10 +132,11 @@ async def test_a_slow_pdf_is_stopped(upload, monkeypatch, mock_db):
     monkeypatch.setattr(pdf_text, "MAX_SECONDS", 0.3)
     monkeypatch.setattr(pdf_text.asyncio, "create_subprocess_exec", record)
     start = time.perf_counter()
-    reply = await upload(_slow_pdf(pages=400))
+    reply = await upload(_slow_pdf(pages=400, line=NO_TEXT * 10))
     assert time.perf_counter() - start < 3
     assert reply.status_code == 413
     assert len(processes) == 1 and processes[0].returncode is not None
+    assert processes[0].returncode == -signal.SIGKILL  # stopped, not finished
     mock_db.add.assert_not_called()
     monkeypatch.undo()
     assert (await upload(_pdf())).status_code == 200  # its slot is free again
@@ -155,3 +162,39 @@ async def test_no_transaction_is_open_while_a_pdf_is_read(upload, mock_db):
     with patch("api.routes.documents.extract_pdf_text", read):
         assert (await upload(_pdf())).status_code == 200
     assert mock_db.commit.await_count == 2
+
+
+def _worker(content, seconds=15, memory=512 * 1024 * 1024):
+    from api.services import pdf_text
+
+    limits = [str(n) for n in (500, 2_000_000, seconds, memory)]
+    command = [sys.executable, "-I", pdf_text._WORKER, *limits]
+    return subprocess.run(command, input=content, capture_output=True, timeout=20)
+
+
+def test_the_worker_stops_itself_after_its_cpu_time():
+    slow = _slow_pdf(pages=400, line=NO_TEXT * 10)
+    assert _worker(slow, seconds=1).returncode in (-signal.SIGXCPU, -signal.SIGKILL)
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="macOS has no such limit")
+def test_the_worker_stays_within_its_memory():
+    content = _pdf()
+    assert _worker(content).returncode == 0
+    assert _worker(content, memory=64 * 1024 * 1024).returncode != 0
+
+
+async def test_the_worker_does_not_get_the_api_settings(upload, monkeypatch):
+    from api.services import pdf_text
+
+    environments = []
+    start_process = asyncio.create_subprocess_exec
+
+    async def record(*args, **kwargs):
+        environments.append(kwargs.get("env"))
+        return await start_process(*args, **kwargs)
+
+    monkeypatch.setenv("ADMIN_KEY", "a-private-value")
+    monkeypatch.setattr(pdf_text.asyncio, "create_subprocess_exec", record)
+    assert (await upload(_pdf())).status_code == 200
+    assert environments[0] is not None and "ADMIN_KEY" not in environments[0]

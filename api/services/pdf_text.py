@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import math
+import os
 import sys
 from pathlib import Path
 
@@ -48,6 +49,12 @@ async def extract_pdf_text(content: bytes) -> str:
         _running -= 1
 
 
+def _worker_environment() -> dict[str, str]:
+    """What Python needs to start, and none of the API's settings."""
+    names = ("PATH", "LD_LIBRARY_PATH", "SYSTEMROOT")
+    return {name: os.environ[name] for name in names if name in os.environ}
+
+
 async def _run_worker(content: bytes) -> str:
     limits = (MAX_PAGES, MAX_CHARACTERS, math.ceil(MAX_SECONDS), MAX_MEMORY_BYTES)
     process = await asyncio.create_subprocess_exec(
@@ -58,6 +65,7 @@ async def _run_worker(content: bytes) -> str:
         stdin=asyncio.subprocess.PIPE,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.DEVNULL,
+        env=_worker_environment(),
     )
     try:
         output, _ = await asyncio.wait_for(process.communicate(content), MAX_SECONDS)
