@@ -57,7 +57,7 @@ Result: one database and 768-dim Gemini embeddings searched by cosine distance. 
 
 ### 3. Gemini Embedding vs. OpenAI Embedding
 
-**Chose:** Google Gemini Embedding (768-dim)
+**Chose:** Google `gemini-embedding-2` (768-dim)
 **Alternatives considered:** OpenAI `text-embedding-3-small` (1536-dim), Sentence Transformers (local)
 
 At 768 dimensions the vectors take half the storage of 1536-dimension ones. A local model would remove the API dependency but needs its own compute. Retrieval quality has not been compared between the options.
@@ -85,7 +85,7 @@ Not built. The chat flow logs `conversation.started` and `message.created` at th
 1. User uploads PDF/TXT via dashboard
 2. `pdf_text.py` reads PDF text with PyMuPDF in a separate process with page, text and time limits
 3. `chunker.py` splits at sentence ends into chunks of about 400 characters, with up to 50 words of overlap
-4. `embedder.py` generates 768-dim vectors via Gemini Embedding API
+4. `embedder.py` generates one 768-dim vector per chunk with `gemini-embedding-2`, up to 100 chunks per request
 5. Chunks stored in `document_chunks` table with pgvector
 
 **Retrieval Flow:**
