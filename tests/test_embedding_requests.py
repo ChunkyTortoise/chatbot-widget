@@ -2,6 +2,8 @@
 
 The fake server answers the way the live API did on 2026-12-24: one vector per
 entry in `requests`, 404 for a retired model name and 400 for over 100 entries.
+From Google's docs, not seen live: 3072 numbers unless a size is asked for. Refusing
+`taskType` is stricter than the live API, which accepted it; the docs say not to use it.
 """
 
 import json
@@ -13,6 +15,7 @@ import pytest
 from google import genai
 from google.genai import types
 
+from api.models.document_chunk import DocumentChunk
 from api.services.embedder import embed, embed_batch
 
 
@@ -37,12 +40,15 @@ def google():
             return _error(
                 400, "INVALID_ARGUMENT", "at most 100 requests can be in one batch"
             )
+        if any("taskType" in e for e in entries):
+            return _error(400, "INVALID_ARGUMENT", "taskType is not supported")
         first = sum(len(b) for b in batches[:-1])
         return httpx.Response(
             200,
             json={
                 "embeddings": [
-                    {"values": [float(first + i)] * 768} for i in range(len(entries))
+                    {"values": [float(first + i)] * e.get("outputDimensionality", 3072)}
+                    for i, e in enumerate(entries)
                 ]
             },
         )
@@ -60,6 +66,7 @@ def google():
 async def test_each_text_gets_its_own_vector(google):
     vectors = await embed_batch(["one", "two", "three"])
     assert [v[0] for v in vectors] == [0.0, 1.0, 2.0]
+    assert {len(v) for v in vectors} == {DocumentChunk.__table__.c.embedding.type.dim}
     assert google == [
         [
             ["title: none | text: one"],
