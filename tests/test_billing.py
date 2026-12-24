@@ -353,3 +353,14 @@ async def test_rate_limit_sets_expire_on_first_call():
     result = await _check_rate_limit(redis, "session-abc")
     assert result is None
     redis.expire.assert_called_once_with("rate:session-abc", 60)
+
+
+@pytest.mark.asyncio
+async def test_rate_limit_restores_a_missing_expiry():
+    from api.routes.chat import _check_rate_limit
+
+    redis = AsyncMock()
+    redis.incr = AsyncMock(return_value=11)
+    redis.ttl = AsyncMock(return_value=-1)
+    assert await _check_rate_limit(redis, "session:abc") == 60
+    redis.expire.assert_called_once_with("rate:session:abc", 60)

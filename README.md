@@ -1,6 +1,6 @@
 > Historical learning project, not representative of current production work. Start here: [llm-reviewer-path](https://github.com/ChunkyTortoise/llm-reviewer-path) and [DocExtract](https://github.com/ChunkyTortoise/docextract).
 
-![Tests](https://img.shields.io/badge/CI%20tests-241%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/CI%20tests-249%20passing-brightgreen)
 ![Python](https://img.shields.io/badge/python-3.12%2B-blue)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.141-009688)
 ![Next.js](https://img.shields.io/badge/Next.js-16.2-000000)
@@ -155,7 +155,7 @@ The API key is public once it is in a page, so it is optional and is not what li
 
 - **Rate**: 30 messages per 60 seconds per client address (an IPv6 /64 counts as one address), and 10 per session. Over REST the answer is `429` with `Retry-After`; over the WebSocket it is an error frame and close code 4029.
 - **Month**: the owner's plan, or 5,000 messages for a chatbot with no owner. A message counts when it is accepted, before the model is called.
-- **Length**: 4,000 characters per message.
+- **Length**: 4,000 characters per message. The Docker, Compose and Render start commands also close a WebSocket that sends a frame over 64 KB.
 - **Session**: leave out `session_id`, or send a blank one or `default`, to start a new conversation. The REST response returns the new id; send it back to continue. An id is at most 100 characters. Anyone who has the id can continue that conversation, so treat it as private.
 
 ### Analytics
@@ -259,7 +259,7 @@ This starts PostgreSQL 16 (with pgvector), Redis 7, and the FastAPI API on port 
 
 ### Behind a proxy
 
-The per-address limit needs the caller's address. With `TRUSTED_PROXY_HOPS=0` the API uses the address that connected to it, so behind a proxy all callers can share one limit. Set it to the number of proxies in front of the API: with `1`, the API uses the last entry of `X-Forwarded-For`, which your proxy writes. Set it only when callers cannot reach the API except through those proxies, and check that yours appends to the header or replaces it.
+The per-address limit needs the caller's address. With `TRUSTED_PROXY_HOPS=0` the API uses the address that connected to it, so behind a proxy all callers can share one limit. Set it to the number of proxies in front of the API: with `1`, the API uses the last entry of `X-Forwarded-For`, which your proxy writes. If you start `uvicorn` yourself, pass `--no-proxy-headers` as the Dockerfile, Compose file and `render.yaml` do; otherwise uvicorn can replace the connecting address with one from that header. Set the variable only when callers cannot reach the API except through those proxies, and check that yours appends to the header or replaces it.
 
 ### Admin page
 
@@ -310,7 +310,7 @@ pytest tests/ -v
 # Widget (not part of CI)
 (cd widget && npm install && npm test)
 
-# Counts: 228 Python + 13 dashboard run in CI, plus 22 widget tests
+# Counts: 236 Python + 13 dashboard run in CI, plus 22 widget tests
 ```
 
 ## Widget Embed Options

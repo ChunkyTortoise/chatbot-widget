@@ -66,6 +66,9 @@ async def _check_rate_limit(
         await redis_client.expire(key, RATE_LIMIT_WINDOW)
     if count > limit:
         ttl = await redis_client.ttl(key)
+        if ttl < 0:  # the expiry was never set
+            await redis_client.expire(key, RATE_LIMIT_WINDOW)
+            return RATE_LIMIT_WINDOW
         return max(ttl, 1)
     return None
 

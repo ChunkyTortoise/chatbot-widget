@@ -35,3 +35,8 @@ def _address(monkeypatch, peer, forwarded=(), hops=0):
 )
 def test_client_address(monkeypatch, peer, forwarded, hops, expected):
     assert _address(monkeypatch, peer, forwarded, hops) == expected
+
+
+def test_a_server_that_reports_no_host():
+    scope = {"type": "http", "headers": [], "client": (None, 0)}
+    assert client_address(HTTPConnection(scope)) == "unknown"

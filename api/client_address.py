@@ -30,8 +30,11 @@ def client_address(connection: HTTPConnection) -> str:
 
     Each proxy appends the address it saw on the right, so with N proxies the Nth
     entry from the right is the caller. Entries further left are the caller's text.
+
+    Start uvicorn with --no-proxy-headers: its own handling of this header replaces
+    the connecting address before the API sees it.
     """
-    peer = connection.client.host if connection.client else ""
+    peer = (connection.client.host if connection.client else None) or ""
     hops = settings.trusted_proxy_hops
     if hops:
         entries = ",".join(connection.headers.getlist("x-forwarded-for")).split(",")
