@@ -34,12 +34,14 @@ def get_plan_limit(plan_tier: str) -> int:
     return plan["messages_per_month"]
 
 
-async def check_quota(redis, user_email: str, plan_tier: str) -> bool:
-    count = await get_message_count(redis, user_email)
-    limit = get_plan_limit(plan_tier)
-    if limit == -1:
-        return True
-    return count < limit
+async def reserve_message(redis, account: str, limit: int) -> bool:
+    """Count one message against the month. False if the limit is already used.
+
+    Called before the model, so a reply the caller does not wait for still counts.
+    """
+    if await get_message_count(redis, account) >= limit:
+        return False
+    return await increment_message_count(redis, account) <= limit
 
 
 async def get_user_plan(redis, user_email: str) -> str:

@@ -101,7 +101,7 @@ Not built. The chat flow logs `conversation.started` and `message.created` at th
 
 - **Tenant isolation**: Documents, chunks and conversations carry a `chatbot_id` foreign key, and the owner routes check that the caller owns the chatbot.
 - **Auth layers**: Supabase JWT for dashboard users, SHA-256 hashed API keys for widget embed authentication.
-- **API key design**: Raw keys are never stored. The key in the embed snippet is public and optional: a wrong key is refused, a missing one is not. Chat is limited to 10 messages per 60 seconds per session, and by plan (100 to 50,000 messages a month).
+- **API key design**: Raw keys are never stored. The key in the embed snippet is public and optional: a wrong key is refused, a missing one is not. Chat is limited to 30 messages per 60 seconds per client address, 10 per session, and by month: the owner's plan (100 to 50,000), or 5,000 for a chatbot with no owner. A message is at most 4,000 characters and counts before the model is called.
 - **Admin separation**: `X-Admin-Key` header for management endpoints, JWT bearer for user-scoped endpoints.
 
 ---
@@ -144,7 +144,7 @@ Python (pytest) and TypeScript (Vitest):
 | Widget isolation method | Shadow DOM |
 | Embedding dimensions | 768 (Gemini) |
 | RAG retrieval | pgvector cosine distance, top 5 chunks |
-| Rate limiting | 10 messages per 60 seconds per session (Redis-backed) |
+| Rate limiting | 30 messages per 60 seconds per client address, 10 per session (Redis-backed) |
 | Quota check | Redis counter per message |
 
 ---

@@ -6,9 +6,9 @@ from httpx import ASGITransport, AsyncClient
 from jose import jwt
 
 from api.billing.quota import (
-    check_quota,
     get_plan_limit,
     increment_message_count,
+    reserve_message,
 )
 from api.config import settings
 from api.dependencies import get_db, get_redis
@@ -93,19 +93,30 @@ def test_get_plan_limit_business():
 # ------------------------------------------------------------------
 
 @pytest.mark.asyncio
-async def test_check_quota_under_limit():
+async def test_reserve_message_under_limit():
     redis = AsyncMock()
     redis.get = AsyncMock(return_value="50")
-    result = await check_quota(redis, "user@example.com", "free")
+    redis.incr = AsyncMock(return_value=51)
+    result = await reserve_message(redis, "user@example.com", 100)
     assert result is True
+    redis.incr.assert_called_once()
 
 
 @pytest.mark.asyncio
-async def test_check_quota_at_limit():
+async def test_reserve_message_at_limit():
     redis = AsyncMock()
     redis.get = AsyncMock(return_value="100")
-    result = await check_quota(redis, "user@example.com", "free")
+    result = await reserve_message(redis, "user@example.com", 100)
     assert result is False
+    redis.incr.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_reserve_message_when_another_request_took_the_last_one():
+    redis = AsyncMock()
+    redis.get = AsyncMock(return_value="99")
+    redis.incr = AsyncMock(return_value=101)
+    assert await reserve_message(redis, "user@example.com", 100) is False
 
 
 @pytest.mark.asyncio

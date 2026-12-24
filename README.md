@@ -1,6 +1,6 @@
 > Historical learning project, not representative of current production work. Start here: [llm-reviewer-path](https://github.com/ChunkyTortoise/llm-reviewer-path) and [DocExtract](https://github.com/ChunkyTortoise/docextract).
 
-![Tests](https://img.shields.io/badge/CI%20tests-171%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/CI%20tests-241%20passing-brightgreen)
 ![Python](https://img.shields.io/badge/python-3.12%2B-blue)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.141-009688)
 ![Next.js](https://img.shields.io/badge/Next.js-16.2-000000)
@@ -140,7 +140,7 @@ Each chatbot has a page in the dashboard with:
 
 | Method | Endpoint | Auth | Description |
 |--------|----------|------|-------------|
-| `POST` | `/api/v1/chatbots/{id}/documents` | `X-Admin-Key` or owner JWT | Upload PDF/TXT (max 10MB) |
+| `POST` | `/api/v1/chatbots/{id}/documents` | `X-Admin-Key` or owner JWT | Upload PDF/TXT (max 10MB; any request body over 11MB is refused as it arrives) |
 | `GET` | `/api/v1/chatbots/{id}/documents` | `X-Admin-Key` or owner JWT | List knowledge base docs |
 | `DELETE` | `/api/v1/chatbots/{id}/documents/{doc_id}` | `X-Admin-Key` or owner JWT | Delete document + chunks |
 
@@ -150,6 +150,13 @@ Each chatbot has a page in the dashboard with:
 |--------|----------|------|-------------|
 | `POST` | `/api/v1/chat/{id}` | API key (optional) | REST chat (non-streaming) |
 | `WS` | `/api/v1/ws/chat/{id}?session_id=&api_key=` | API key (optional) | WebSocket streaming chat |
+
+The API key is public once it is in a page, so it is optional and is not what limits use: a wrong key is refused, a missing one is not. The limits below do not depend on it.
+
+- **Rate**: 30 messages per 60 seconds per client address (an IPv6 /64 counts as one address), and 10 per session. Over REST the answer is `429` with `Retry-After`; over the WebSocket it is an error frame and close code 4029.
+- **Month**: the owner's plan, or 5,000 messages for a chatbot with no owner. A message counts when it is accepted, before the model is called.
+- **Length**: 4,000 characters per message.
+- **Session**: leave out `session_id`, or send a blank one or `default`, to start a new conversation. The REST response returns the new id; send it back to continue. An id is at most 100 characters. Anyone who has the id can continue that conversation, so treat it as private.
 
 ### Analytics
 
@@ -207,6 +214,10 @@ Prices come from your own Stripe price IDs.
 | `STRIPE_PRO_PRICE_ID` | No | Stripe Price ID for Pro plan |
 | `STRIPE_BUSINESS_PRICE_ID` | No | Stripe Price ID for Business plan |
 | `DEMO_MODE` | No | Enable demo login + demo chatbot resolution (`true`/`false`, default `false`). Development only: with any other `ENVIRONMENT` the API does not start |
+| `CHAT_MESSAGES_PER_ADDRESS` | No | Chat messages per client address per 60 seconds (default `30`) |
+| `UNOWNED_CHATBOT_MONTHLY_MESSAGES` | No | Monthly messages for a chatbot with no owner email (default `5000`) |
+| `MAX_MESSAGE_LENGTH` | No | Characters per chat message (default `4000`) |
+| `TRUSTED_PROXY_HOPS` | No | Number of reverse proxies in front of the API (default `0`). See [Behind a proxy](#behind-a-proxy) |
 | `NEXT_PUBLIC_DEMO_MODE` | No | Show "Try Demo" button on dashboard login page (`true`/`false`) |
 | `NEXT_PUBLIC_API_URL` | No | Backend API URL for the dashboard (set it, for example to `http://localhost:8000`; only the embed snippet has a default) |
 
@@ -245,6 +256,14 @@ docker compose up -d
 ```
 
 This starts PostgreSQL 16 (with pgvector), Redis 7, and the FastAPI API on port 8000. All three listen on `127.0.0.1` only; put a reverse proxy with TLS in front of the API to serve other machines.
+
+### Behind a proxy
+
+The per-address limit needs the caller's address. With `TRUSTED_PROXY_HOPS=0` the API uses the address that connected to it, so behind a proxy all callers can share one limit. Set it to the number of proxies in front of the API: with `1`, the API uses the last entry of `X-Forwarded-For`, which your proxy writes. Set it only when callers cannot reach the API except through those proxies, and check that yours appends to the header or replaces it.
+
+### Admin page
+
+`streamlit run admin/app.py` (after `pip install -r admin/requirements.txt`) opens a page for managing chatbots. It asks each user for the admin key and does not read `ADMIN_KEY` from the environment.
 
 ## Development Setup
 
@@ -291,7 +310,7 @@ pytest tests/ -v
 # Widget (not part of CI)
 (cd widget && npm install && npm test)
 
-# Counts: 158 Python + 13 dashboard run in CI, plus 22 widget tests
+# Counts: 228 Python + 13 dashboard run in CI, plus 22 widget tests
 ```
 
 ## Widget Embed Options
@@ -310,6 +329,7 @@ pytest tests/ -v
 2. Use `render.yaml`, which provisions API, PostgreSQL, and Redis
 3. Set environment variables in the Render dashboard, including `SUPABASE_JWT_SECRET` (the blueprint sets `ENVIRONMENT=production`, so startup fails without it) and `GEMINI_API_KEY`
 4. Make sure `DATABASE_URL` starts with `postgresql+asyncpg://`. The blueprint passes the database connection string as is, and the API needs the async driver prefix
+5. Set `TRUSTED_PROXY_HOPS` for the proxies in front of your service ([Behind a proxy](#behind-a-proxy)). The blueprint leaves it at `0`
 
 ## License
 
