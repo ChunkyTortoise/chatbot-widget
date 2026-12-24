@@ -85,7 +85,7 @@ Not built. The chat flow logs `conversation.started` and `message.created` at th
 1. User uploads PDF/TXT via dashboard
 2. `pdf_text.py` reads PDF text with PyMuPDF in a separate process with page, text and time limits
 3. `chunker.py` splits at sentence ends into chunks of about 400 characters, with up to 50 words of overlap
-4. `embedder.py` generates one 768-dim vector per chunk with `gemini-embedding-2`, up to 100 chunks per request
+4. `embedder.py` generates one 768-dim vector per chunk with `gemini-embedding-2`, up to 50 chunks per request
 5. Chunks stored in `document_chunks` table with pgvector
 
 **Retrieval Flow:**

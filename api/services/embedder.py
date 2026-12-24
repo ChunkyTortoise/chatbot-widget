@@ -10,7 +10,9 @@ from api.config import settings
 
 MAX_CHARS = 2000
 OUTPUT_DIM = 768
-MAX_BATCH = 100  # the API answers 400 for more texts in one request
+# The API takes 100 texts in one request. Half that, so that chat questions counted
+# in the same minute cannot keep a batch over a 100-texts-a-minute quota.
+MAX_BATCH = 50
 # Waits before each retry of a rate-limited document batch. Together they pass the
 # one-minute quota window even when Google asks for only a few seconds.
 BACKOFF_SECONDS = (2, 4, 8, 16, 32)

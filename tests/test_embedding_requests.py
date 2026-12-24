@@ -42,6 +42,7 @@ class Batches(list):
     def __init__(self) -> None:
         super().__init__()
         self.refusals: list[httpx.Response | None] = []
+        self.room = 100  # texts left in the minute's quota
 
 
 @pytest.fixture
@@ -68,6 +69,8 @@ def google():
             refusal = batches.refusals.pop(0)
             if refusal is not None:
                 return refusal
+        if batches.room < len(entries) <= 100:
+            return _rate_limited()
         if len(entries) > 100:
             return _error(
                 400, "INVALID_ARGUMENT", "at most 100 requests can be in one batch"
@@ -113,9 +116,9 @@ async def test_a_question_is_marked_as_a_search_query(google):
     assert google == [[["task: search result | query: When are you open?"]]]
 
 
-async def test_more_than_100_texts_are_split_and_stay_in_order(google):
+async def test_more_than_50_texts_are_split_and_stay_in_order(google):
     vectors = await embed_batch([f"text {i}" for i in range(250)])
-    assert [len(b) for b in google] == [100, 100, 50]
+    assert [len(b) for b in google] == [50] * 5
     assert [v[0] for v in vectors] == [float(i) for i in range(250)]
 
 
@@ -170,9 +173,15 @@ async def test_a_refused_embedding_is_shown_on_the_document(google, monkeypatch)
 async def test_a_rate_limited_batch_waits_and_is_sent_again(google, waits):
     google.refusals += [None, _rate_limited("7.5s")]
     vectors = await embed_batch([f"text {i}" for i in range(150)])
-    assert [len(b) for b in google] == [100, 50, 50]
+    assert [len(b) for b in google] == [50, 50, 50, 50]
     assert waits == [7.5]
     assert len(vectors) == 150
+
+
+async def test_a_document_finishes_when_questions_use_part_of_the_quota(google, waits):
+    google.room = 99  # one chat question was counted in this minute
+    assert len(await embed_batch([f"text {i}" for i in range(150)])) == 150
+    assert waits == []
 
 
 async def test_retries_back_off_past_a_one_minute_window_then_stop(google, waits):
