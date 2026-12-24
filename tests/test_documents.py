@@ -234,6 +234,8 @@ async def test_delete_document_scopes_every_delete_to_the_chatbot(
     )
 
     assert response.status_code == 204
+    lookup = mock_db.execute.call_args_list[0].args[0]
+    assert {cid, doc_id} <= set(lookup.compile().params.values())
     deletes = [
         call.args[0]
         for call in mock_db.execute.call_args_list

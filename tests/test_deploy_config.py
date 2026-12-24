@@ -6,7 +6,7 @@ import pytest
 import yaml
 from pydantic import ValidationError
 
-from api.config import Settings
+from api.config import MIN_SECRET_LENGTH, Settings
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -16,6 +16,8 @@ SAFE = {
     "secret_key": "a-generated-secret-key",
     "supabase_jwt_secret": "a-real-jwt-secret-of-32-characters",
     "demo_mode": False,
+    "stripe_secret_key": "",
+    "stripe_webhook_secret": "",
 }
 
 
@@ -42,17 +44,45 @@ def test_demo_mode_is_allowed_in_development():
     assert _settings(environment="development", demo_mode=True).demo_mode is True
 
 
-@pytest.mark.parametrize("name", ["admin_key", "secret_key", "supabase_jwt_secret"])
-def test_example_values_are_rejected_outside_development(name):
-    with pytest.raises(ValidationError, match=name):
-        _settings(**{name: _example_env()[name.upper()]})
+PUBLISHED = {
+    "admin_key": ["dev-admin-key", "change-me-in-production"],
+    "secret_key": ["dev-secret-key", "change-me-in-production"],
+    "supabase_jwt_secret": ["dev-jwt-secret", "your-jwt-secret"],
+}
 
 
-@pytest.mark.parametrize("name", ["admin_key", "secret_key", "supabase_jwt_secret"])
-@pytest.mark.parametrize("value", ["", "  "])
-def test_blank_secrets_are_rejected_outside_development(name, value):
-    with pytest.raises(ValidationError, match=name):
-        _settings(**{name: value})
+@pytest.mark.parametrize("name", PUBLISHED)
+def test_published_blank_and_short_secrets_are_rejected(name):
+    quoted = [f'"{PUBLISHED[name][1]}"', "'change-me-in-production'"]
+    for value in [*PUBLISHED[name], *quoted, "", "  ", '""', "short"]:
+        with pytest.raises(ValidationError, match=name):
+            _settings(**{name: value})
+
+
+def test_secret_length_limit():
+    assert MIN_SECRET_LENGTH >= 16
+    assert _settings(admin_key="k" * MIN_SECRET_LENGTH)
+    with pytest.raises(ValidationError, match="admin_key"):
+        _settings(admin_key="k" * (MIN_SECRET_LENGTH - 1))
+
+
+@pytest.mark.parametrize("value", ["", "whsec_...", "'whsec_...'"])
+def test_billing_needs_a_webhook_secret_outside_development(value):
+    with pytest.raises(ValidationError, match="stripe_webhook_secret"):
+        _settings(stripe_secret_key="sk_test_value", stripe_webhook_secret=value)
+
+
+def test_unedited_example_env_does_not_start():
+    example = {key.lower(): value for key, value in _example_env().items()}
+    example["demo_mode"] = example["demo_mode"] == "true"
+    assert example["environment"] == "production"
+    with pytest.raises(ValidationError, match="admin_key, secret_key"):
+        Settings(_env_file=None, **example)
+
+
+def test_image_defaults_to_production():
+    lines = (ROOT / "Dockerfile").read_text().splitlines()
+    assert "ENV ENVIRONMENT=production" in lines
 
 
 def test_render_blueprint_runs_in_production_without_demo_mode():
@@ -61,6 +91,13 @@ def test_render_blueprint_runs_in_production_without_demo_mode():
     env = {item["key"]: item.get("value") for item in api["envVars"]}
     assert env["ENVIRONMENT"] == "production"
     assert str(env["DEMO_MODE"]).lower() == "false"
+
+
+def test_render_database_and_redis_accept_no_outside_addresses():
+    blueprint = yaml.safe_load((ROOT / "render.yaml").read_text())
+    redis = next(s for s in blueprint["services"] if s["type"] == "redis")
+    assert [d.get("ipAllowList") for d in blueprint["databases"]] == [[]]
+    assert redis["ipAllowList"] == []
 
 
 def test_compose_ports_listen_on_this_machine_only():

@@ -178,18 +178,18 @@ Each chatbot has a page in the dashboard with:
 | `STRIPE_WEBHOOK_SECRET` | Yes* | Stripe webhook signing secret (required for billing) |
 | `STRIPE_PRO_PRICE_ID` | No | Stripe Price ID for Pro plan |
 | `STRIPE_BUSINESS_PRICE_ID` | No | Stripe Price ID for Business plan |
-| `DEMO_MODE` | No | Enable demo login + demo chatbot resolution (`true`/`false`, default `false`) |
+| `DEMO_MODE` | No | Enable demo login + demo chatbot resolution (`true`/`false`, default `false`). Development only: with any other `ENVIRONMENT` the API does not start |
 | `NEXT_PUBLIC_DEMO_MODE` | No | Show "Try Demo" button on dashboard login page (`true`/`false`) |
 | `NEXT_PUBLIC_API_URL` | No | Backend API URL for the dashboard (set it, for example to `http://localhost:8000`; only the embed snippet has a default) |
 
-*Needed for the feature named. Several variables have local development defaults (see [`api/config.py`](api/config.py)). When `ENVIRONMENT` is not `development`, startup fails if `ADMIN_KEY`, `SECRET_KEY`, or `SUPABASE_JWT_SECRET` still has its default.
+*Needed for the feature named. Several variables have local development defaults (see [`api/config.py`](api/config.py)). `ENVIRONMENT` defaults to `development` when you run `uvicorn` directly, and to `production` in the Docker image and `.env.example`. Outside development, startup fails if `ADMIN_KEY`, `SECRET_KEY` or `SUPABASE_JWT_SECRET` is blank, shorter than 16 characters or a default or example value from this repo, or if `STRIPE_SECRET_KEY` is set without `STRIPE_WEBHOOK_SECRET`. The billing webhook returns 503 until its secret is set.
 
 ## Demo (local)
 
 No public hosted dashboard right now (prior Vercel/Render URLs are down). Run locally:
 
 ```bash
-DEMO_MODE=true uvicorn api.main:app --reload
+ENVIRONMENT=development DEMO_MODE=true uvicorn api.main:app --reload
 # then open http://localhost:8000/demo
 ```
 
@@ -209,12 +209,14 @@ DEMO_MODE=true uvicorn api.main:app --reload
 git clone https://github.com/ChunkyTortoise/chatbot-widget.git
 cd chatbot-widget
 cp .env.example .env
-# Edit .env with your credentials
+# Fill in ADMIN_KEY and SECRET_KEY (openssl rand -hex 32), SUPABASE_JWT_SECRET
+# (from your Supabase project; a random value if you do not use Supabase login)
+# and the provider keys you use. The API does not start while those three are blank.
 
 docker-compose up -d
 ```
 
-This starts PostgreSQL 16 (with pgvector), Redis 7, and the FastAPI API on port 8000.
+This starts PostgreSQL 16 (with pgvector), Redis 7, and the FastAPI API on port 8000. All three listen on `127.0.0.1` only; put a reverse proxy with TLS in front of the API to serve other machines.
 
 ## Development Setup
 
@@ -228,7 +230,7 @@ pip install -r requirements.txt
 docker-compose up -d db redis
 
 # Run API
-uvicorn api.main:app --reload
+ENVIRONMENT=development uvicorn api.main:app --reload
 ```
 
 ### Dashboard (Next.js 16.2)

@@ -1,9 +1,13 @@
+import os
 import uuid
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from api.config import settings
+# Tests run with development settings whatever a local .env says.
+os.environ["ENVIRONMENT"] = "development"
+
+from api.config import settings  # noqa: E402
 
 # Ensure tests always use the dev JWT secret regardless of .env
 settings.supabase_jwt_secret = "dev-jwt-secret"

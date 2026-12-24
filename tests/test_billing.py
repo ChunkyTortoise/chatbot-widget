@@ -10,6 +10,7 @@ from api.billing.quota import (
     get_plan_limit,
     increment_message_count,
 )
+from api.config import settings
 from api.dependencies import get_db, get_redis
 from api.main import app
 
@@ -132,7 +133,30 @@ async def test_checkout_requires_auth(client):
 
 
 @pytest.mark.asyncio
-async def test_webhook_rejects_invalid_signature(client):
+async def test_webhook_is_off_without_a_real_secret(client, monkeypatch):
+    """An event signed with a blank or example secret must not be processed."""
+    import hashlib
+    import hmac
+    import time
+
+    body = b'{"object": "event", "type": "ping", "data": {"object": {}}}'
+    now = int(time.time())
+    for secret in ("", "whsec_..."):
+        monkeypatch.setattr(settings, "stripe_webhook_secret", secret)
+        signed = hmac.new(
+            secret.encode(), f"{now}.".encode() + body, hashlib.sha256
+        ).hexdigest()
+        resp = await client.post(
+            "/billing/webhook",
+            content=body,
+            headers={"stripe-signature": f"t={now},v1={signed}"},
+        )
+        assert resp.status_code == 503
+
+
+@pytest.mark.asyncio
+async def test_webhook_rejects_invalid_signature(client, monkeypatch):
+    monkeypatch.setattr(settings, "stripe_webhook_secret", "whsec_test_only")
     resp = await client.post(
         "/billing/webhook",
         content=b'{"type":"test"}',

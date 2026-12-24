@@ -1,7 +1,7 @@
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-# Values published in this repo: the defaults below and the ones in .env.example.
+# Values published in this repo: the defaults below and past .env.example values.
 PUBLISHED_SECRETS = frozenset(
     {
         "dev-admin-key",
@@ -9,8 +9,16 @@ PUBLISHED_SECRETS = frozenset(
         "dev-jwt-secret",
         "change-me-in-production",
         "your-jwt-secret",
+        "whsec_...",
     }
 )
+MIN_SECRET_LENGTH = 16
+
+
+def is_private_secret(value: str, min_length: int = 1) -> bool:
+    """False for a blank, short or published value. `docker --env-file` keeps quotes."""
+    bare = value.strip().strip("\"'").strip()
+    return len(bare) >= min_length and bare not in PUBLISHED_SECRETS
 
 
 class Settings(BaseSettings):
@@ -59,12 +67,14 @@ class Settings(BaseSettings):
         unset = [
             name
             for name in ("admin_key", "secret_key", "supabase_jwt_secret")
-            if not getattr(self, name).strip()
-            or getattr(self, name).strip() in PUBLISHED_SECRETS
+            if not is_private_secret(getattr(self, name), MIN_SECRET_LENGTH)
         ]
+        if self.stripe_secret_key and not is_private_secret(self.stripe_webhook_secret):
+            unset.append("stripe_webhook_secret")
         if unset:
             raise ValueError(
-                f"Set your own value in {self.environment} for: {', '.join(unset)}"
+                f"In {self.environment}, set a private value "
+                f"(keys: {MIN_SECRET_LENGTH}+ characters) for: {', '.join(unset)}"
             )
         return self
 

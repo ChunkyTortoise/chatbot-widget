@@ -34,3 +34,4 @@ databases:
   - name: chatbot-widget-db
     plan: starter
     postgresMajorVersion: 16
+    ipAllowList: []
