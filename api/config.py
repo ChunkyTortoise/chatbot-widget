@@ -1,10 +1,32 @@
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# Values published in this repo: the defaults below and past .env.example values.
+PUBLISHED_SECRETS = frozenset(
+    {
+        "dev-admin-key",
+        "dev-secret-key",
+        "dev-jwt-secret",
+        "change-me-in-production",
+        "your-jwt-secret",
+        "whsec_...",
+    }
+)
+MIN_SECRET_LENGTH = 16
+
+
+def is_private_secret(value: str, min_length: int = 1) -> bool:
+    """False for a blank, short or published value. `docker --env-file` keeps quotes."""
+    bare = value.strip().strip("\"'").strip()
+    return len(bare) >= min_length and bare not in PUBLISHED_SECRETS
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env", env_file_encoding="utf-8", extra="ignore"
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        hide_input_in_errors=True,
     )
 
     database_url: str = (
@@ -33,23 +55,27 @@ class Settings(BaseSettings):
     stripe_pro_price_id: str = ""
     stripe_business_price_id: str = ""
 
-    # Demo mode — bypasses auth and Stripe
+    # Demo mode: skips auth and Stripe, so it only starts in development
     demo_mode: bool = False
 
     @model_validator(mode="after")
-    def _check_dev_defaults(self) -> "Settings":
-        if self.environment != "development":
-            dev_defaults = []
-            if self.admin_key == "dev-admin-key":
-                dev_defaults.append("admin_key")
-            if self.secret_key == "dev-secret-key":
-                dev_defaults.append("secret_key")
-            if self.supabase_jwt_secret == "dev-jwt-secret":
-                dev_defaults.append("supabase_jwt_secret")
-            if dev_defaults:
-                raise ValueError(
-                    f"Dev defaults not allowed in {self.environment}: {', '.join(dev_defaults)}"
-                )
+    def _check_deploy_settings(self) -> "Settings":
+        if self.environment == "development":
+            return self
+        if self.demo_mode:
+            raise ValueError(f"DEMO_MODE is not allowed in {self.environment}")
+        unset = [
+            name
+            for name in ("admin_key", "secret_key", "supabase_jwt_secret")
+            if not is_private_secret(getattr(self, name), MIN_SECRET_LENGTH)
+        ]
+        if self.stripe_secret_key and not is_private_secret(self.stripe_webhook_secret):
+            unset.append("stripe_webhook_secret")
+        if unset:
+            raise ValueError(
+                f"In {self.environment}, set a private value "
+                f"(keys: {MIN_SECRET_LENGTH}+ characters) for: {', '.join(unset)}"
+            )
         return self
 
     # Gemini embedding

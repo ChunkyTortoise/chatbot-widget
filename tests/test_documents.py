@@ -130,6 +130,7 @@ async def test_jwt_owner_can_delete_document(client, mock_db):
     cid = uuid.uuid4()
     doc_id = uuid.uuid4()
     bot = _fake_chatbot(cid)
+    # The owner check and the document lookup both find a row.
     mock_db.execute.return_value.scalar_one_or_none.return_value = bot
 
     token = _make_token(email="owner@example.com")
@@ -173,6 +174,7 @@ async def test_admin_key_still_works_for_delete_document(client, mock_db, admin_
     """Admin key should still grant access to delete documents."""
     cid = uuid.uuid4()
     doc_id = uuid.uuid4()
+    mock_db.execute.return_value.scalar_one_or_none.return_value = MagicMock(id=doc_id)
 
     response = await client.delete(
         f"/api/v1/chatbots/{cid}/documents/{doc_id}",
@@ -188,3 +190,57 @@ async def test_no_auth_returns_401_for_delete_document(client):
     doc_id = uuid.uuid4()
     response = await client.delete(f"/api/v1/chatbots/{cid}/documents/{doc_id}")
     assert response.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_delete_document_only_touches_the_chatbot_in_the_path(client, mock_db):
+    """A document that belongs to another chatbot gives 404 and deletes nothing."""
+    cid = uuid.uuid4()
+    other_doc_id = uuid.uuid4()
+    statements = []
+
+    async def execute(statement):
+        statements.append(statement)
+        result = MagicMock()
+        # The caller owns the chatbot in the path. The document is not in it.
+        entity = getattr(statement, "column_descriptions", [{}])[0].get("name")
+        result.scalar_one_or_none.return_value = (
+            _fake_chatbot(cid) if entity == "Chatbot" else None
+        )
+        return result
+
+    mock_db.execute = execute
+
+    response = await client.delete(
+        f"/api/v1/chatbots/{cid}/documents/{other_doc_id}",
+        headers={"Authorization": f"Bearer {_make_token(email='owner@example.com')}"},
+    )
+
+    assert [s for s in statements if s.is_delete] == []
+    assert response.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_delete_document_scopes_every_delete_to_the_chatbot(
+    client, mock_db, admin_headers
+):
+    """Both delete statements carry the chatbot id as well as the document id."""
+    cid = uuid.uuid4()
+    doc_id = uuid.uuid4()
+    mock_db.execute.return_value.scalar_one_or_none.return_value = MagicMock(id=doc_id)
+
+    response = await client.delete(
+        f"/api/v1/chatbots/{cid}/documents/{doc_id}", headers=admin_headers
+    )
+
+    assert response.status_code == 204
+    lookup = mock_db.execute.call_args_list[0].args[0]
+    assert {cid, doc_id} <= set(lookup.compile().params.values())
+    deletes = [
+        call.args[0]
+        for call in mock_db.execute.call_args_list
+        if getattr(call.args[0], "is_delete", False)
+    ]
+    assert [d.table.name for d in deletes] == ["document_chunks", "knowledge_docs"]
+    for statement in deletes:
+        assert {cid, doc_id} <= set(statement.compile().params.values())

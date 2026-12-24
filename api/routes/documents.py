@@ -112,7 +112,21 @@ async def delete_document(
     db: AsyncSession = Depends(get_db),
     _: str = Depends(get_admin_or_owner),
 ):
-    await db.execute(delete(DocumentChunk).where(DocumentChunk.doc_id == doc_id))
+    result = await db.execute(
+        select(KnowledgeDoc.id).where(
+            KnowledgeDoc.id == doc_id,
+            KnowledgeDoc.chatbot_id == chatbot_id,
+        )
+    )
+    if result.scalar_one_or_none() is None:
+        raise HTTPException(status_code=404, detail="Document not found")
+
+    await db.execute(
+        delete(DocumentChunk).where(
+            DocumentChunk.doc_id == doc_id,
+            DocumentChunk.chatbot_id == chatbot_id,
+        )
+    )
     await db.execute(
         delete(KnowledgeDoc).where(
             KnowledgeDoc.id == doc_id,

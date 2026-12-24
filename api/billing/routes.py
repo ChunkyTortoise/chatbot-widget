@@ -8,7 +8,7 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth.middleware import CurrentUser, get_current_user
-from api.config import settings
+from api.config import is_private_secret, settings
 from api.dependencies import get_db, get_redis
 
 from .stripe_client import PLANS, get_stripe
@@ -198,6 +198,9 @@ async def stripe_webhook(
     redis_client: aioredis.Redis = Depends(get_redis),
     db: AsyncSession = Depends(get_db),
 ):
+    if not is_private_secret(settings.stripe_webhook_secret):
+        raise HTTPException(status_code=503, detail="Billing webhook not configured")
+
     payload = await request.body()
     try:
         event = _stripe.Webhook.construct_event(
