@@ -1,4 +1,3 @@
-version: "3.9"
 services:
   db:
     image: pgvector/pgvector:pg16
@@ -25,7 +24,8 @@ services:
       - DATABASE_URL=postgresql+asyncpg://chatbot:chatbot@db:5432/chatbot_widget
       - REDIS_URL=redis://redis:6379/0
     env_file:
-      - .env
+      - path: .env
+        required: false
     depends_on:
       - db
       - redis

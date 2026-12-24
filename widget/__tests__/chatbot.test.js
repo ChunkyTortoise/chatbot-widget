@@ -308,6 +308,15 @@ describe("Widget", () => {
     expect(sendBtn.disabled).toBe(false);
   });
 
+  it("opens the WebSocket at the path the API serves", () => {
+    shadow.getElementById("bubble").click();
+    const url = new URL(globalThis.WebSocket.mock.calls[0][0]);
+    expect(url.origin).toBe("ws://localhost:8000");
+    expect(url.pathname).toBe("/api/v1/ws/chat/test-bot-123");
+    expect(url.searchParams.get("api_key")).toBe("cbk_test");
+    expect(url.searchParams.get("session_id")).toMatch(/^sess_/);
+  });
+
   it("Enter key submits message", async () => {
     const bubble = shadow.getElementById("bubble");
     bubble.click();
