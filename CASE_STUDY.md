@@ -2,7 +2,7 @@
 
 **One-liner:** A historical learning project: a FastAPI chat API with pgvector retrieval, a Shadow DOM widget, Stripe subscriptions and a Next.js dashboard.
 
-It has not run in production. The test counts are in the [README](README.md#tests).
+There is no hosted version now. The test counts are in the [README](README.md#tests).
 
 ---
 
@@ -27,7 +27,6 @@ End User's Website
 FastAPI Backend (Python 3.12, async)
   Auth (Supabase JWT)  |  Billing (Stripe)  |  Quota Enforcement
   RAG Pipeline: chunk -> embed -> retrieve -> Claude LLM
-  Escalation Detection: RAG confidence scoring + Slack notifications
         |
   PostgreSQL 16 + pgvector  |  Redis 7  |  Gemini Embedding (768-dim)
         ^
@@ -94,7 +93,7 @@ Not built. The chat flow logs `conversation.started` and `message.created` at th
 2. Message embedded via Gemini (same model as ingestion)
 3. `retriever.py` performs cosine similarity search against chatbot's chunks
 4. Top-5 chunks added as context in front of the user message sent to Claude
-5. If best chunk distance > 0.7, conversation flagged for human review (escalation detection)
+5. If the best chunk distance is above 0.7, or the user asks for a person, the chat code marks the conversation for human review in memory only. No table stores the mark, and nobody is notified
 
 ---
 
