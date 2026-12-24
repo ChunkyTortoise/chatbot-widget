@@ -1,6 +1,6 @@
 > Historical learning project, not representative of current production work. Start here: [llm-reviewer-path](https://github.com/ChunkyTortoise/llm-reviewer-path) and [DocExtract](https://github.com/ChunkyTortoise/docextract).
 
-![Tests](https://img.shields.io/badge/tests-143%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-146%20passing-brightgreen)
 ![Python](https://img.shields.io/badge/python-3.12%2B-blue)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.141-009688)
 ![Next.js](https://img.shields.io/badge/Next.js-16.2-000000)
@@ -9,7 +9,9 @@
 
 # Chatbot Widget SaaS
 
-Embeddable AI chatbot with full SaaS infrastructure - auth, billing, RAG knowledge base, analytics, and a Next.js 16 dashboard. Drop a single `<script>` tag on any website and get a streaming AI chat widget backed by Claude, pgvector retrieval, and Stripe subscriptions.
+Embeddable AI chat widget with a FastAPI backend: auth, billing, RAG knowledge base, analytics, and a Next.js 16 dashboard. The widget is added with a `<script>` tag. The backend uses Claude, pgvector retrieval, and Stripe subscriptions.
+
+**Known limitation:** the widget opens its WebSocket at `/ws/chat/{id}`, but the API serves it at `/api/v1/ws/chat/{id}`, so chat from the embedded widget does not connect to this API. The REST chat route and a WebSocket client using the `/api/v1` path are not affected.
 
 ```html
 <script src="https://your-api.com/widget/chatbot.min.js"
@@ -25,7 +27,7 @@ Embeddable AI chatbot with full SaaS infrastructure - auth, billing, RAG knowled
 
 ```mermaid
 graph TB
-    Widget["Widget (Shadow DOM, 14KB, zero deps)"] -->|"WebSocket / REST"| API
+    Widget["Widget (Shadow DOM, zero deps)"] -->|"WebSocket / REST"| API
     Dashboard["Next.js 16.2 Dashboard"] -->|"Supabase JWT"| API
 
     subgraph Backend["FastAPI Backend · Python 3.12"]
@@ -35,7 +37,7 @@ graph TB
     end
 
     RAG --> PG[("PostgreSQL 16 + pgvector<br/>768-dim Gemini Embeddings")]
-    RAG --> Redis[("Redis 7<br/>Sessions · Quotas · Plans")]
+    RAG --> Redis[("Redis 7<br/>Rate limits · Quotas · Plans")]
     RAG --> Claude["Claude Sonnet + Gemini Embedding API"]
 ```
 
@@ -44,29 +46,26 @@ See [Architecture Decision Records](docs/adr/) for detailed rationale behind key
 ### Shadow DOM Widget Isolation
 
 The embeddable chat widget uses Shadow DOM so its styles and the host page's styles stay separate:
-- Zero CSS conflicts with the host page styles
-- ~14KB minified bundle with no framework dependency
+- No framework dependency
 - Not a security boundary: the shadow root is open, so scripts on the host page can read and change the widget
-- Drop-in embed: `<script src="widget.js" data-chatbot-id="..."></script>`
+- Embed: `<script src="https://your-api.com/widget/chatbot.min.js" data-chatbot-id="..."></script>`
 
-### Widget Playground
+### Dashboard chatbot page
 
-The dashboard includes a live playground page (real-time widget preview, color/title/system-prompt customization, and one-click copy of the ready-to-paste `<script>` embed snippet):
-- Real-time color customization with preset palette and custom hex picker
-- Editable widget title, welcome message, and system prompt
-- Live preview that updates instantly as you change settings
-- One-click copy of the ready-to-paste `<script>` embed snippet
+Each chatbot has a page in the dashboard with:
+- A settings form for name, system prompt, welcome message, primary color, and widget title
+- A copy button for the `<script>` embed snippet (the snippet does not include the API key)
+- Conversation and message counts, and a daily message chart
+- Links to the knowledge base and conversation pages
 
-![Widget Playground](docs/screenshots/playground.png)
+## Where to look
 
-## For Hiring Managers
-
-| If you're evaluating for... | Where to look | What it demonstrates |
-|-----------------------------|--------------|---------------------|
-| **Full-Stack AI / SaaS** | Widget embed ([`widget/src/chatbot.js`](widget/src/chatbot.js)), REST + WebSocket chat routes, Stripe billing | End-to-end product: embed script, auth, billing, RAG, analytics |
-| **RAG / Retrieval** | Embedder service ([`api/services/embedder.py`](api/services/embedder.py)), chunker, pgvector retrieval | Production RAG pipeline with Gemini embeddings + cosine similarity |
-| **Backend / API Design** | FastAPI app ([`api/main.py`](api/main.py)), async SQLAlchemy models, Redis session management | Clean async Python, Pydantic validation, WebSocket streaming |
-| **Frontend / Embeddable** | Shadow DOM widget ([`widget/src/chatbot.js`](widget/src/chatbot.js)) -- 14KB, zero dependencies, CSS isolation | Vanilla JS engineering without framework bloat |
+| Area | Files | What is there |
+|------|-------|---------------|
+| **SaaS features** | Widget embed ([`widget/src/chatbot.js`](widget/src/chatbot.js)), REST and WebSocket chat routes, Stripe billing | Embed script, auth, billing, RAG, analytics |
+| **RAG / Retrieval** | Embedder service ([`api/services/embedder.py`](api/services/embedder.py)), chunker, pgvector retrieval | RAG pipeline with Gemini embeddings and cosine similarity |
+| **Backend / API** | FastAPI app ([`api/main.py`](api/main.py)), async SQLAlchemy models, Redis rate limits and quotas | Async Python, Pydantic validation, WebSocket streaming |
+| **Widget** | [`widget/src/chatbot.js`](widget/src/chatbot.js) | Vanilla JS, Shadow DOM, no dependencies |
 
 ---
 
@@ -78,11 +77,11 @@ The dashboard includes a live playground page (real-time widget preview, color/t
 | **LLM** | Claude Sonnet (Anthropic) |
 | **Embeddings** | Gemini Embedding via `google-genai` (768-dim) |
 | **Vector Store** | pgvector on PostgreSQL 16 |
-| **Cache / State** | Redis 7 (sessions, quotas, subscription state) |
+| **Cache / State** | Redis 7 (rate limits, quotas, subscription state) |
 | **Auth** | Supabase JWT (signup/login/me) |
 | **Billing** | Stripe Checkout + Customer Portal + Webhooks |
-| **Dashboard** | Next.js 16.2, TypeScript, Tailwind CSS, Supabase JS |
-| **Widget** | Vanilla JS, Shadow DOM isolation, ~14KB minified |
+| **Dashboard** | Next.js 16.2, TypeScript, Tailwind CSS |
+| **Widget** | Vanilla JS, Shadow DOM |
 | **CI** | GitHub Actions |
 
 ## API Reference
@@ -109,50 +108,32 @@ The dashboard includes a live playground page (real-time widget preview, color/t
 | `POST` | `/api/v1/chatbots` | `X-Admin-Key` | Create chatbot (admin) |
 | `POST` | `/api/v1/chatbots/me` | Bearer JWT | Create chatbot (user) |
 | `GET` | `/api/v1/chatbots/{id}` | `X-Admin-Key` | Get chatbot details |
-| `PUT` | `/api/v1/chatbots/{id}` | `X-Admin-Key` | Update chatbot |
-| `DELETE` | `/api/v1/chatbots/{id}` | `X-Admin-Key` | Soft-delete chatbot |
+| `PUT` | `/api/v1/chatbots/{id}` | `X-Admin-Key` or owner JWT | Update chatbot |
+| `DELETE` | `/api/v1/chatbots/{id}` | `X-Admin-Key` or owner JWT | Soft-delete chatbot |
 | `GET` | `/api/v1/chatbots/{id}/widget-config` | -- | Public widget display config |
 
 ### Documents (RAG Knowledge Base)
 
 | Method | Endpoint | Auth | Description |
 |--------|----------|------|-------------|
-| `POST` | `/api/v1/chatbots/{id}/documents` | `X-Admin-Key` | Upload PDF/TXT (max 10MB) |
-| `GET` | `/api/v1/chatbots/{id}/documents` | `X-Admin-Key` | List knowledge base docs |
-| `DELETE` | `/api/v1/chatbots/{id}/documents/{doc_id}` | `X-Admin-Key` | Delete document + chunks |
+| `POST` | `/api/v1/chatbots/{id}/documents` | `X-Admin-Key` or owner JWT | Upload PDF/TXT (max 10MB) |
+| `GET` | `/api/v1/chatbots/{id}/documents` | `X-Admin-Key` or owner JWT | List knowledge base docs |
+| `DELETE` | `/api/v1/chatbots/{id}/documents/{doc_id}` | `X-Admin-Key` or owner JWT | Delete document + chunks |
 
 ### Chat
 
 | Method | Endpoint | Auth | Description |
 |--------|----------|------|-------------|
 | `POST` | `/api/v1/chat/{id}` | API key (optional) | REST chat (non-streaming) |
-| `WS` | `/ws/chat/{id}?session_id=&api_key=` | API key (optional) | WebSocket streaming chat |
-
-### Webhooks
-
-| Method | Endpoint | Auth | Description |
-|--------|----------|------|-------------|
-| `POST` | `/api/v1/chatbots/{id}/webhooks` | Bearer JWT | Register webhook endpoint (HMAC-signed delivery) |
-| `GET` | `/api/v1/chatbots/{id}/webhooks` | Bearer JWT | List webhook endpoints |
-| `DELETE` | `/api/v1/chatbots/{id}/webhooks/{wh_id}` | Bearer JWT | Delete webhook endpoint |
-| `GET` | `/api/v1/chatbots/{id}/webhooks/{wh_id}/deliveries` | Bearer JWT | View delivery history + dead-letter log |
-
-### Leads
-
-| Method | Endpoint | Auth | Description |
-|--------|----------|------|-------------|
-| `POST` | `/api/v1/chat/{id}/leads` | -- | Capture visitor lead (email, name) before chat |
-| `GET` | `/api/v1/chatbots/{id}/leads` | -- | List captured leads |
+| `WS` | `/api/v1/ws/chat/{id}?session_id=&api_key=` | API key (optional) | WebSocket streaming chat |
 
 ### Analytics
 
 | Method | Endpoint | Auth | Description |
 |--------|----------|------|-------------|
 | `GET` | `/api/v1/chatbots/{id}/analytics` | Bearer JWT | Message count, conversation count, avg messages |
-| `GET` | `/api/v1/chatbots/{id}/analytics/performance` | Bearer JWT | Avg response time, escalation rate, unanswered rate |
-| `GET` | `/api/v1/chatbots/{id}/analytics/export` | Bearer JWT | Export conversations as CSV or JSON with date filtering |
 | `GET` | `/api/v1/chatbots/{id}/analytics/timeseries` | Bearer JWT | Daily message counts for last N days |
-| `GET` | `/api/v1/chatbots/{id}/conversations` | Bearer JWT | Recent conversations (filter by `needs_review`) |
+| `GET` | `/api/v1/chatbots/{id}/conversations` | Bearer JWT | Recent conversations (`limit` query parameter, default 20) |
 
 ### Billing
 
@@ -167,9 +148,9 @@ The dashboard includes a live playground page (real-time widget preview, color/t
 | Method | Endpoint | Auth | Description |
 |--------|----------|------|-------------|
 | `GET` | `/widget/chatbot.js` | -- | Serve widget source |
-| `GET` | `/widget/chatbot.min.js` | -- | Serve minified widget |
-| `GET` | `/widget/demo` | -- | Interactive widget demo page |
-| `GET` | `/demo` | -- | Portfolio-quality demo page with live widget embed |
+| `GET` | `/widget/chatbot.min.js` | -- | Serve `widget/dist/chatbot.min.js` if built, otherwise the unminified source |
+| `GET` | `/widget/demo` | -- | Static demo page. Its script tag points to `/widget/src/chatbot.js`, which the API does not serve, so no chat bubble appears |
+| `GET` | `/demo` | -- | Demo page with the widget embedded |
 | `POST` | `/auth/demo-login` | -- | Demo login (returns `demo-token`; requires `DEMO_MODE=true`) |
 
 ## Plan Tiers
@@ -179,8 +160,6 @@ The dashboard includes a live playground page (real-time widget preview, color/t
 | Messages/month | 100 | 5,000 | 50,000 |
 | Chatbots | 1 | 5 | Unlimited |
 | Knowledge base | 10MB | 500MB | Unlimited |
-| Analytics | Basic | Full | Full + export |
-| Support | Community | Email | Priority |
 
 ## Environment Variables
 
@@ -189,6 +168,7 @@ The dashboard includes a live playground page (real-time widget preview, color/t
 | `DATABASE_URL` | Yes | PostgreSQL connection string (`postgresql+asyncpg://...`) |
 | `REDIS_URL` | Yes | Redis connection string |
 | `ANTHROPIC_API_KEY` | Yes | Anthropic API key for Claude |
+| `GEMINI_API_KEY` | Yes* | Gemini API key for embeddings (required for RAG) |
 | `ADMIN_KEY` | Yes | Protects admin management endpoints (`X-Admin-Key` header) |
 | `SECRET_KEY` | Yes | Application secret key |
 | `SUPABASE_URL` | Yes* | Supabase project URL (required for auth) |
@@ -200,9 +180,9 @@ The dashboard includes a live playground page (real-time widget preview, color/t
 | `STRIPE_BUSINESS_PRICE_ID` | No | Stripe Price ID for Business plan |
 | `DEMO_MODE` | No | Enable demo login + demo chatbot resolution (`true`/`false`, default `false`) |
 | `NEXT_PUBLIC_DEMO_MODE` | No | Show "Try Demo" button on dashboard login page (`true`/`false`) |
-| `NEXT_PUBLIC_API_URL` | No | Backend API URL for dashboard (defaults to `http://localhost:8000`) |
+| `NEXT_PUBLIC_API_URL` | No | Backend API URL for the dashboard (set it, for example to `http://localhost:8000`; only the embed snippet has a default) |
 
-*Required for production. API runs without these in development mode.
+*Needed for the feature named. Several variables have local development defaults (see [`api/config.py`](api/config.py)). When `ENVIRONMENT` is not `development`, startup fails if `ADMIN_KEY`, `SECRET_KEY`, or `SUPABASE_JWT_SECRET` still has its default.
 
 ## Demo (local)
 
@@ -213,7 +193,7 @@ DEMO_MODE=true uvicorn api.main:app --reload
 # then open http://localhost:8000/demo
 ```
 
-- **Widget demo page**: `GET /demo` - showcase with live widget, embed snippet, cold-start indicator
+- **Widget demo page**: `GET /demo` - widget bubble, embed snippet, cold-start indicator
 - **Dashboard**: set `NEXT_PUBLIC_DEMO_MODE=true` and run the Next.js app; login page shows "Try Demo"
 
 ### Dashboard Login (with demo button)
@@ -267,7 +247,7 @@ make widget
 # Output: widget/dist/chatbot.min.js
 ```
 
-Visit `http://localhost:8000/widget/demo` to see the widget in action.
+With the API running, `http://localhost:8000/demo` shows the widget (see the known limitation above).
 
 ## Tests
 
@@ -278,7 +258,7 @@ pytest tests/ -v
 # Dashboard TypeScript (13 tests)
 cd dashboard && npm test
 
-# Total: 143 tests
+# Latest CI run on main: 133 Python + 13 dashboard = 146 tests
 ```
 
 ## Widget Embed Options
@@ -288,14 +268,15 @@ cd dashboard && npm test
 | `data-chatbot-id` | *required* | Chatbot UUID from API |
 | `data-api-key` | -- | API key for authenticated access |
 | `data-position` | `bottom-right` | `bottom-right` or `bottom-left` |
-| `data-primary-color` | `#2563EB` | Hex color for bubble and header |
+| `data-primary-color` | `#3B82F6` | Hex color for bubble and header |
 | `data-title` | `Chat with us` | Header title text |
 
 ## Deploy to Render
 
 1. Connect this repo to [Render](https://render.com)
-2. Use `render.yaml` -- provisions API, PostgreSQL, and Redis automatically
-3. Set environment variables in the Render dashboard
+2. Use `render.yaml`, which provisions API, PostgreSQL, and Redis
+3. Set environment variables in the Render dashboard, including `SUPABASE_JWT_SECRET` (the blueprint sets `ENVIRONMENT=production`, so startup fails without it) and `GEMINI_API_KEY`
+4. Make sure `DATABASE_URL` starts with `postgresql+asyncpg://`. The blueprint passes the database connection string as is, and the API needs the async driver prefix
 
 ## License
 
