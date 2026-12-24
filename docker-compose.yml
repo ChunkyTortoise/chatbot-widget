@@ -1,4 +1,3 @@
-version: "3.9"
 services:
   db:
     image: pgvector/pgvector:pg16
@@ -10,11 +9,22 @@ services:
       - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # -h: the image's first-run setup server answers on the socket only.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U chatbot -d chatbot_widget"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
 
   redis:
     image: redis:7-alpine
     ports:
       - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
 
   api:
     build: .
@@ -25,10 +35,13 @@ services:
       - DATABASE_URL=postgresql+asyncpg://chatbot:chatbot@db:5432/chatbot_widget
       - REDIS_URL=redis://redis:6379/0
     env_file:
-      - .env
+      - path: .env
+        required: false
     depends_on:
-      - db
-      - redis
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     volumes:
       - .:/app
 

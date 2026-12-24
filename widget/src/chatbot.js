@@ -507,7 +507,7 @@
       var params = new URLSearchParams({ session_id: SESSION_ID });
       if (API_KEY) params.append("api_key", API_KEY);
 
-      var url = WS_HOST + "/ws/chat/" + CHATBOT_ID + "?" + params;
+      var url = WS_HOST + "/api/v1/ws/chat/" + CHATBOT_ID + "?" + params;
       ws = new WebSocket(url);
 
       statusText.textContent = "Connecting...";

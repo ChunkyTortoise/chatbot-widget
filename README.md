@@ -1,6 +1,6 @@
 > Historical learning project, not representative of current production work. Start here: [llm-reviewer-path](https://github.com/ChunkyTortoise/llm-reviewer-path) and [DocExtract](https://github.com/ChunkyTortoise/docextract).
 
-![Tests](https://img.shields.io/badge/tests-146%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/CI%20tests-171%20passing-brightgreen)
 ![Python](https://img.shields.io/badge/python-3.12%2B-blue)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.141-009688)
 ![Next.js](https://img.shields.io/badge/Next.js-16.2-000000)
@@ -11,7 +11,7 @@
 
 Embeddable AI chat widget with a FastAPI backend: auth, billing, RAG knowledge base, analytics, and a Next.js 16 dashboard. The widget is added with a `<script>` tag. The backend uses Claude, pgvector retrieval, and Stripe subscriptions.
 
-**Known limitation:** the widget opens its WebSocket at `/ws/chat/{id}`, but the API serves it at `/api/v1/ws/chat/{id}`, so chat from the embedded widget does not connect to this API. The REST chat route and a WebSocket client using the `/api/v1` path are not affected.
+The widget opens a WebSocket to `/api/v1/ws/chat/{id}` on the host its script was loaded from, and the answer streams back into the chat window.
 
 ```html
 <script src="https://your-api.com/widget/chatbot.min.js"
@@ -20,6 +20,30 @@ Embeddable AI chat widget with a FastAPI backend: auth, billing, RAG knowledge b
         data-primary-color="#2563EB"
         data-title="Chat with us"></script>
 ```
+
+## Try it without an API key
+
+Run the Python tests. They need Python 3.12 and no database, key or network service:
+
+```bash
+git clone https://github.com/ChunkyTortoise/chatbot-widget.git
+cd chatbot-widget
+python3.12 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+pytest tests -q
+```
+
+Then chat through the widget. PostgreSQL and Redis run in Docker, and a small stub ([`tests/stub_model.py`](tests/stub_model.py)) stands in for Claude, so the answer is a fixed sentence that repeats your message:
+
+```bash
+docker compose up -d --wait db redis
+python tests/stub_model.py &
+ANTHROPIC_BASE_URL=http://127.0.0.1:8099 ANTHROPIC_API_KEY=stub \
+  ENVIRONMENT=development DEMO_MODE=true uvicorn api.main:app
+# open http://localhost:8000/demo and click the chat bubble
+```
+
+Leave out `ANTHROPIC_BASE_URL` and set a real `ANTHROPIC_API_KEY` to get answers from Claude.
 
 ---
 
@@ -134,11 +158,13 @@ Each chatbot has a page in the dashboard with:
 | `GET` | `/api/v1/chatbots/{id}/analytics` | Bearer JWT | Message count, conversation count, avg messages |
 | `GET` | `/api/v1/chatbots/{id}/analytics/timeseries` | Bearer JWT | Daily message counts for last N days |
 | `GET` | `/api/v1/chatbots/{id}/conversations` | Bearer JWT | Recent conversations (`limit` query parameter, default 20) |
+| `GET` | `/api/v1/chatbots/{id}/conversations/{conversation_id}/messages` | Bearer JWT | Messages in one conversation |
 
 ### Billing
 
 | Method | Endpoint | Auth | Description |
 |--------|----------|------|-------------|
+| `GET` | `/billing/status` | Bearer JWT | Current plan and usage |
 | `POST` | `/billing/checkout` | Bearer JWT | Create Stripe Checkout session |
 | `POST` | `/billing/portal` | Bearer JWT | Open Stripe Customer Portal |
 | `POST` | `/billing/webhook` | Stripe signature | Handle subscription lifecycle events |
@@ -149,17 +175,19 @@ Each chatbot has a page in the dashboard with:
 |--------|----------|------|-------------|
 | `GET` | `/widget/chatbot.js` | -- | Serve widget source |
 | `GET` | `/widget/chatbot.min.js` | -- | Serve `widget/dist/chatbot.min.js` if built, otherwise the unminified source |
-| `GET` | `/widget/demo` | -- | Static demo page. Its script tag points to `/widget/src/chatbot.js`, which the API does not serve, so no chat bubble appears |
-| `GET` | `/demo` | -- | Demo page with the widget embedded |
+| `GET` | `/widget/demo` | -- | Plain page with the widget embedded (chat needs `DEMO_MODE=true`) |
+| `GET` | `/demo` | -- | Demo page with the widget embedded (chat needs `DEMO_MODE=true`) |
 | `POST` | `/auth/demo-login` | -- | Demo login (returns `demo-token`; requires `DEMO_MODE=true`) |
 
 ## Plan Tiers
 
-| | **Free** | **Pro** ($49/mo) | **Business** ($149/mo) |
+| | **Free** | **Pro** | **Business** |
 |---|---------|-----------------|----------------------|
 | Messages/month | 100 | 5,000 | 50,000 |
 | Chatbots | 1 | 5 | Unlimited |
 | Knowledge base | 10MB | 500MB | Unlimited |
+
+Prices come from your own Stripe price IDs.
 
 ## Environment Variables
 
@@ -213,7 +241,7 @@ cp .env.example .env
 # (from your Supabase project; a random value if you do not use Supabase login)
 # and the provider keys you use. The API does not start while those three are blank.
 
-docker-compose up -d
+docker compose up -d
 ```
 
 This starts PostgreSQL 16 (with pgvector), Redis 7, and the FastAPI API on port 8000. All three listen on `127.0.0.1` only; put a reverse proxy with TLS in front of the API to serve other machines.
@@ -227,7 +255,7 @@ python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 
 # Start infrastructure
-docker-compose up -d db redis
+docker compose up -d --wait db redis
 
 # Run API
 ENVIRONMENT=development uvicorn api.main:app --reload
@@ -249,7 +277,7 @@ make widget
 # Output: widget/dist/chatbot.min.js
 ```
 
-With the API running, `http://localhost:8000/demo` shows the widget (see the known limitation above).
+With the API running, `http://localhost:8000/demo` shows the widget. Chat on that page needs `DEMO_MODE=true`.
 
 ## Tests
 
@@ -257,10 +285,13 @@ With the API running, `http://localhost:8000/demo` shows the widget (see the kno
 # Python
 pytest tests/ -v
 
-# Dashboard TypeScript (13 tests)
-cd dashboard && npm test
+# Dashboard TypeScript
+(cd dashboard && npm install && npm test)
 
-# Latest CI run on main: 133 Python + 13 dashboard = 146 tests
+# Widget (not part of CI)
+(cd widget && npm install && npm test)
+
+# Counts: 158 Python + 13 dashboard run in CI, plus 22 widget tests
 ```
 
 ## Widget Embed Options

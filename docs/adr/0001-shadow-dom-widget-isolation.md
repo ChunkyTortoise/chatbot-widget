@@ -23,17 +23,13 @@ The widget is a single IIFE (`widget/src/chatbot.js`) that reads configuration f
 ## Consequences
 
 **Benefits:**
-- Zero CSS conflicts regardless of host page framework (React, Vue, WordPress, Shopify, etc.)
-- ~14KB minified bundle with zero external dependencies
+- Page styles and widget styles stay separate, whatever framework the page uses
+- No external dependencies
 - No cross-origin restrictions -- widget communicates directly with the API via WebSocket/REST
-- 4.5x faster initial render compared to iframe (no separate document/navigation context)
-- Host page JavaScript can still access the widget API for programmatic control
+- No second document to load, as an iframe would need
 
 **Tradeoffs:**
-- No JavaScript isolation from the host page. A malicious host page could theoretically inspect the shadow DOM. For a chat widget, this is acceptable -- the widget handles no secrets beyond a public API key.
-- Shadow DOM v1 browser support covers 96%+ of browsers (all modern browsers since 2018). No polyfill needed for our target audience.
+- No JavaScript isolation from the host page. A malicious host page can read and change the shadow DOM. For a chat widget, this is acceptable -- the widget handles no secrets beyond a public API key.
+- Needs a browser with Shadow DOM v1. No polyfill is included.
 
-**Measured Results:**
-- Bundle size: 14KB minified (no gzip, no framework overhead)
-- Time to interactive: <100ms on 3G throttle
-- Zero CSS conflict reports across 50+ test integrations during development
+**Not measured:** load time, time to interactive and behavior across real third-party pages.
