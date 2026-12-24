@@ -14,6 +14,10 @@ PUBLISHED_SECRETS = frozenset(
 )
 MIN_SECRET_LENGTH = 16
 
+# The start commands close a WebSocket that sends a larger frame (--ws-max-size).
+WEBSOCKET_FRAME_BYTES = 65536
+UTF8_MAX_BYTES = 4  # per character
+
 
 def is_private_secret(value: str, min_length: int = 1) -> bool:
     """False for a blank, short or published value. `docker --env-file` keeps quotes."""
@@ -81,7 +85,9 @@ class Settings(BaseSettings):
     # Chat limits. The session limit (api/routes/chat.py) applies as well.
     chat_messages_per_address: int = Field(default=30, ge=1)  # per 60 seconds
     unowned_chatbot_monthly_messages: int = Field(default=5000, ge=1)
-    max_message_length: int = Field(default=4000, ge=1)  # characters
+    max_message_length: int = Field(  # characters
+        default=4000, ge=1, le=WEBSOCKET_FRAME_BYTES // UTF8_MAX_BYTES
+    )
     # Proxies between callers and the API. Leave 0 if callers can also reach the
     # API directly: with 1 or more, X-Forwarded-For decides the caller's address.
     trusted_proxy_hops: int = Field(default=0, ge=0)

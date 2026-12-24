@@ -173,3 +173,12 @@ async def test_the_server_leaves_the_connecting_address_alone(source):
 @pytest.mark.parametrize("source", START_COMMANDS)
 def test_websocket_frames_are_bounded(source):
     assert _start_options(source)["ws_max_size"] == 65536
+
+
+@pytest.mark.parametrize("source", START_COMMANDS)
+def test_the_longest_message_fits_a_websocket_frame(source):
+    """A character takes up to 4 bytes in UTF-8."""
+    longest = _start_options(source)["ws_max_size"] // 4
+    assert _settings(max_message_length=longest).max_message_length == longest
+    with pytest.raises(ValidationError, match="max_message_length"):
+        _settings(max_message_length=longest + 1)

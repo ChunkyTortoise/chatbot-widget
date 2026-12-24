@@ -81,6 +81,11 @@ def _chatbot_to_response(chatbot: Chatbot, raw_key: str) -> CreateChatbotRespons
     )
 
 
+@router.get("/admin/check", status_code=status.HTTP_204_NO_CONTENT)
+async def check_admin_key(_: str = Depends(get_admin_key)) -> None:
+    """204 for the right X-Admin-Key. The admin page asks before it opens."""
+
+
 @router.post("/chatbots", response_model=CreateChatbotResponse)
 async def create_chatbot(
     payload: ChatbotCreate,

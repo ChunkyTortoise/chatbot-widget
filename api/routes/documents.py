@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import math
 import uuid
 from datetime import datetime, timezone
 
@@ -14,7 +15,14 @@ from api.models.database import AsyncSessionLocal
 from api.models.document_chunk import DocumentChunk
 from api.models.knowledge_doc import KnowledgeDoc
 from api.schemas.chatbot import DocumentResponse
+from api.services import pdf_text
 from api.services.doc_processor import process_document
+from api.services.pdf_text import (
+    PdfReaderBusy,
+    PdfTooLarge,
+    PdfUnreadable,
+    extract_pdf_text,
+)
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -22,13 +30,21 @@ logger = logging.getLogger(__name__)
 MAX_FILE_SIZE = 10 * 1024 * 1024  # 10MB
 
 
-def _extract_text(content: bytes, filename: str) -> str:
-    if filename.lower().endswith(".pdf"):
-        import fitz  # PyMuPDF
-
-        doc = fitz.open(stream=content, filetype="pdf")
-        return "\n\n".join(page.get_text() for page in doc)
-    return content.decode("utf-8", errors="replace")
+async def _extract_text(content: bytes, filename: str) -> str:
+    if not filename.lower().endswith(".pdf"):
+        return content.decode("utf-8", errors="replace")
+    try:
+        return await extract_pdf_text(content)
+    except PdfTooLarge as e:
+        raise HTTPException(status_code=413, detail=str(e))
+    except PdfReaderBusy:
+        raise HTTPException(
+            status_code=503,
+            detail="Other PDFs are being read. Try again shortly.",
+            headers={"Retry-After": str(math.ceil(pdf_text.MAX_SECONDS))},
+        )
+    except PdfUnreadable:
+        return ""
 
 
 async def _process_document_background(doc_id: uuid.UUID) -> None:
@@ -73,7 +89,8 @@ async def upload_document(
     if not (filename.endswith(".pdf") or filename.endswith(".txt")):
         raise HTTPException(status_code=400, detail="Only PDF and TXT files supported")
 
-    text = _extract_text(content, filename)
+    await db.commit()  # returns the connection to the pool while the file is read
+    text = await _extract_text(content, filename)
     if not text.strip():
         raise HTTPException(status_code=400, detail="Could not extract text from file")
 

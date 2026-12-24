@@ -1,6 +1,6 @@
 > Historical learning project, not representative of current production work. Start here: [llm-reviewer-path](https://github.com/ChunkyTortoise/llm-reviewer-path) and [DocExtract](https://github.com/ChunkyTortoise/docextract).
 
-![Tests](https://img.shields.io/badge/CI%20tests-249%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/CI%20tests-277%20passing-brightgreen)
 ![Python](https://img.shields.io/badge/python-3.12%2B-blue)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.141-009688)
 ![Next.js](https://img.shields.io/badge/Next.js-16.2-000000)
@@ -23,7 +23,7 @@ The widget opens a WebSocket to `/api/v1/ws/chat/{id}` on the host its script wa
 
 ## Try it without an API key
 
-Run the Python tests. They need Python 3.12 and no database, key or network service:
+Run the Python tests. They need Python 3.12 and no database, key or network service (two tests that use PostgreSQL are skipped):
 
 ```bash
 git clone https://github.com/ChunkyTortoise/chatbot-widget.git
@@ -131,6 +131,7 @@ Each chatbot has a page in the dashboard with:
 | `GET` | `/api/v1/chatbots` | Bearer JWT | List user's chatbots |
 | `POST` | `/api/v1/chatbots` | `X-Admin-Key` | Create chatbot (admin) |
 | `POST` | `/api/v1/chatbots/me` | Bearer JWT | Create chatbot (user) |
+| `GET` | `/api/v1/admin/check` | `X-Admin-Key` | `204` if the key is right |
 | `GET` | `/api/v1/chatbots/{id}` | `X-Admin-Key` | Get chatbot details |
 | `PUT` | `/api/v1/chatbots/{id}` | `X-Admin-Key` or owner JWT | Update chatbot |
 | `DELETE` | `/api/v1/chatbots/{id}` | `X-Admin-Key` or owner JWT | Soft-delete chatbot |
@@ -143,6 +144,8 @@ Each chatbot has a page in the dashboard with:
 | `POST` | `/api/v1/chatbots/{id}/documents` | `X-Admin-Key` or owner JWT | Upload PDF/TXT (max 10MB; any request body over 11MB is refused as it arrives) |
 | `GET` | `/api/v1/chatbots/{id}/documents` | `X-Admin-Key` or owner JWT | List knowledge base docs |
 | `DELETE` | `/api/v1/chatbots/{id}/documents/{doc_id}` | `X-Admin-Key` or owner JWT | Delete document + chunks |
+
+A PDF can have up to 500 pages and 2,000,000 characters of text, and is read in a separate process for at most 15 seconds; over a limit the answer is `413`. Two PDFs are read at a time, and another one gets `503` with `Retry-After`.
 
 ### Chat
 
@@ -216,7 +219,7 @@ Prices come from your own Stripe price IDs.
 | `DEMO_MODE` | No | Enable demo login + demo chatbot resolution (`true`/`false`, default `false`). Development only: with any other `ENVIRONMENT` the API does not start |
 | `CHAT_MESSAGES_PER_ADDRESS` | No | Chat messages per client address per 60 seconds (default `30`) |
 | `UNOWNED_CHATBOT_MONTHLY_MESSAGES` | No | Monthly messages for a chatbot with no owner email (default `5000`) |
-| `MAX_MESSAGE_LENGTH` | No | Characters per chat message (default `4000`) |
+| `MAX_MESSAGE_LENGTH` | No | Characters per chat message (default `4000`, at most `16384`, so that a message always fits the 64 KB WebSocket frame limit) |
 | `TRUSTED_PROXY_HOPS` | No | Number of reverse proxies in front of the API (default `0`). See [Behind a proxy](#behind-a-proxy) |
 | `NEXT_PUBLIC_DEMO_MODE` | No | Show "Try Demo" button on dashboard login page (`true`/`false`) |
 | `NEXT_PUBLIC_API_URL` | No | Backend API URL for the dashboard (set it, for example to `http://localhost:8000`; only the embed snippet has a default) |
@@ -263,7 +266,7 @@ The per-address limit needs the caller's address. With `TRUSTED_PROXY_HOPS=0` th
 
 ### Admin page
 
-`streamlit run admin/app.py` (after `pip install -r admin/requirements.txt`) opens a page for managing chatbots. It asks each user for the admin key and does not read `ADMIN_KEY` from the environment.
+`streamlit run admin/app.py` (after `pip install -r admin/requirements.txt`) opens a page for managing chatbots. It asks each user for the admin key, opens once the API accepts it, and does not read `ADMIN_KEY` from the environment. Set `API_BASE_URL` to the address of the API (default `http://localhost:8000`).
 
 ## Development Setup
 
@@ -310,7 +313,8 @@ pytest tests/ -v
 # Widget (not part of CI)
 (cd widget && npm install && npm test)
 
-# Counts: 236 Python + 13 dashboard run in CI, plus 22 widget tests
+# Counts: 264 Python + 13 dashboard run in CI, plus 22 widget tests.
+# Two of the Python tests need PostgreSQL. They run when DATABASE_URL is set.
 ```
 
 ## Widget Embed Options

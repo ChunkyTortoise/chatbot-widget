@@ -7,8 +7,9 @@ import pytest
 from fastapi import FastAPI
 from starlette.testclient import TestClient
 
-from api.dependencies import get_db, get_redis
+from api.dependencies import get_redis, get_session_factory
 from api.routes.chat import router
+from tests.conftest import session_factory
 
 
 @pytest.fixture
@@ -41,13 +42,12 @@ def ws_app(mock_db_with_bot, mock_redis):
     """Minimal FastAPI app with just the chat router for WS testing."""
     test_app = FastAPI()
 
-    async def override_get_db():
-        yield mock_db_with_bot
-
     async def override_get_redis():
         return mock_redis
 
-    test_app.dependency_overrides[get_db] = override_get_db
+    test_app.dependency_overrides[get_session_factory] = lambda: session_factory(
+        mock_db_with_bot
+    )
     test_app.dependency_overrides[get_redis] = override_get_redis
     test_app.include_router(router)
 
@@ -98,10 +98,9 @@ def test_ws_invalid_chatbot_closes_4004(ws_app, mock_redis):
     result.scalar_one_or_none.return_value = None
     mock_db_empty.execute.return_value = result
 
-    async def override_get_db():
-        yield mock_db_empty
-
-    ws_app.dependency_overrides[get_db] = override_get_db
+    ws_app.dependency_overrides[get_session_factory] = lambda: session_factory(
+        mock_db_empty
+    )
 
     fake_id = str(uuid.uuid4())
     client = TestClient(ws_app)
