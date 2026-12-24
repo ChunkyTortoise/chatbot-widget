@@ -1,11 +1,18 @@
 """Checks on the files people deploy with, and on the settings they produce."""
 
+import json
+import shlex
 from pathlib import Path
 
+import httpx
 import pytest
+import uvicorn
 import yaml
 from pydantic import ValidationError
+from starlette.requests import Request
+from starlette.responses import PlainTextResponse
 
+from api.client_address import client_address
 from api.config import MIN_SECRET_LENGTH, Settings
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -122,3 +129,47 @@ def test_compose_waits_for_the_database_and_redis():
     for line in (ROOT / "README.md").read_text().splitlines():
         if line.startswith("docker compose up") and "db redis" in line:
             assert "--wait" in line
+
+
+def _start_options(source: str) -> dict:
+    """The options uvicorn reads from a start command in this repo."""
+    if source == "Dockerfile":
+        lines = (ROOT / source).read_text().splitlines()
+        command = json.loads(next(ln[4:] for ln in lines if ln.startswith("CMD ")))
+    elif source == "docker-compose.yml":
+        services = yaml.safe_load((ROOT / source).read_text())["services"]
+        command = shlex.split(services["api"]["command"])
+    else:
+        services = yaml.safe_load((ROOT / source).read_text())["services"]
+        api = next(s for s in services if s["type"] == "web")
+        command = shlex.split(api["startCommand"].replace("$PORT", "8000"))
+    assert command[0] == "uvicorn"
+    return uvicorn.main.make_context("uvicorn", command[1:]).params
+
+
+START_COMMANDS = ["Dockerfile", "docker-compose.yml", "render.yaml"]
+
+
+@pytest.mark.parametrize("source", START_COMMANDS)
+async def test_the_server_leaves_the_connecting_address_alone(source):
+    """Runs a request through the middleware uvicorn builds from the command."""
+
+    async def show_address(scope, receive, send):
+        await PlainTextResponse(client_address(Request(scope)))(scope, receive, send)
+
+    config = uvicorn.Config(
+        show_address,
+        proxy_headers=_start_options(source)["proxy_headers"],
+        forwarded_allow_ips="*",  # some hosts set FORWARDED_ALLOW_IPS to this
+        interface="asgi3",
+    )
+    config.load()
+    transport = httpx.ASGITransport(app=config.loaded_app, client=("203.0.113.7", 1))
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        reply = await client.get("/", headers={"X-Forwarded-For": "198.51.100.1"})
+    assert reply.text == "203.0.113.7"
+
+
+@pytest.mark.parametrize("source", START_COMMANDS)
+def test_websocket_frames_are_bounded(source):
+    assert _start_options(source)["ws_max_size"] == 65536

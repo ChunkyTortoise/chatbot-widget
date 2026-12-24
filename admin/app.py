@@ -5,14 +5,13 @@ import streamlit as st
 
 st.set_page_config(page_title="Chatbot Widget Admin", page_icon="🤖", layout="wide")
 
-# Config from env or sidebar
+# The API address can come from the environment. Each user types the admin key.
 API_BASE = os.getenv("API_BASE_URL", "http://localhost:8000")
-ADMIN_KEY = os.getenv("ADMIN_KEY", "")
 
 # Sidebar
 st.sidebar.title("🤖 Chatbot Widget Admin")
 api_url = st.sidebar.text_input("API URL", value=API_BASE)
-admin_key = st.sidebar.text_input("Admin Key", value=ADMIN_KEY, type="password")
+admin_key = st.sidebar.text_input("Admin Key", type="password")
 
 if not admin_key:
     st.warning("Enter your Admin Key in the sidebar to continue.")

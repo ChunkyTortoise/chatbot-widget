@@ -7,10 +7,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
+from api.body_limit import BodyLimitMiddleware
 from api.config import settings
 from api.models.base import Base
 from api.models.database import engine
 from api.routes import api_router
+from api.routes.documents import MAX_FILE_SIZE
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +41,10 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+
+# The largest upload plus room for its form fields. Added first, so its responses
+# still get the CORS headers.
+app.add_middleware(BodyLimitMiddleware, max_bytes=MAX_FILE_SIZE + 1024 * 1024)
 
 app.add_middleware(
     CORSMiddleware,

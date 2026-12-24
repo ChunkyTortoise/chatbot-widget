@@ -33,7 +33,7 @@ def _decode_token(token: str) -> CurrentUser:
         ) from exc
 
     sub = payload.get("sub")
-    email = payload.get("email", "")
+    email = payload.get("email")
     role = payload.get("role", "authenticated")
 
     if not sub:
@@ -41,6 +41,13 @@ def _decode_token(token: str) -> CurrentUser:
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Token missing subject",
             headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    # Chatbots, plans and usage belong to an email address.
+    if not isinstance(email, str) or "@" not in email:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This account has no email address",
         )
 
     return CurrentUser(sub=sub, email=email, role=role)

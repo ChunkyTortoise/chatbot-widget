@@ -1,4 +1,4 @@
-from pydantic import model_validator
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Values published in this repo: the defaults below and past .env.example values.
@@ -77,6 +77,14 @@ class Settings(BaseSettings):
                 f"(keys: {MIN_SECRET_LENGTH}+ characters) for: {', '.join(unset)}"
             )
         return self
+
+    # Chat limits. The session limit (api/routes/chat.py) applies as well.
+    chat_messages_per_address: int = Field(default=30, ge=1)  # per 60 seconds
+    unowned_chatbot_monthly_messages: int = Field(default=5000, ge=1)
+    max_message_length: int = Field(default=4000, ge=1)  # characters
+    # Proxies between callers and the API. Leave 0 if callers can also reach the
+    # API directly: with 1 or more, X-Forwarded-For decides the caller's address.
+    trusted_proxy_hops: int = Field(default=0, ge=0)
 
     # Gemini embedding
     gemini_api_key: str = ""

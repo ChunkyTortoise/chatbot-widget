@@ -61,8 +61,12 @@ async def upload_document(
             detail=f"Knowledge base limit reached ({quota.current_bytes // (1024 * 1024)}MB / {quota.limit_bytes // (1024 * 1024)}MB). Upgrade your plan.",
         )
 
-    content = await file.read()
-    if len(content) > MAX_FILE_SIZE:
+    # The form parser has the size already. The read is bounded in any case.
+    content = b""
+    too_large = file.size is not None and file.size > MAX_FILE_SIZE
+    if not too_large:
+        content = await file.read(MAX_FILE_SIZE + 1)
+    if too_large or len(content) > MAX_FILE_SIZE:
         raise HTTPException(status_code=413, detail="File too large (max 10MB)")
 
     filename = file.filename or ""
