@@ -129,7 +129,7 @@ Three tiers enforced via Redis-cached plan state:
 Python (pytest) and TypeScript (Vitest):
 
 - **Unit tests**: chat service, chunker, document processor, quotas, settings
-- **Route tests**: mock database, Redis and model; the chat connection tests also run on PostgreSQL in CI
+- **Route tests**: mock database, Redis and model; the chat connection, conversation and migration tests also run on PostgreSQL in CI
 - **Contract tests**: the widget's WebSocket path and the README's route table are checked against the routes the API serves
 - **Security tests**: rate limiting, quotas, JWT checks, API key checks, deploy defaults
 - **CI gates**: 80% coverage floor (`--cov-fail-under=80`), mypy type-checking, bandit security scan, pip-audit dependency audit

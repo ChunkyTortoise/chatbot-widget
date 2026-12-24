@@ -292,6 +292,7 @@ class TestGetOrCreateConversation:
         mock_result.scalar_one_or_none.return_value = None
         mock_db.execute = AsyncMock(return_value=mock_result)
         mock_db.add = MagicMock()
+        mock_db.begin_nested = MagicMock(return_value=AsyncMock())
         mock_db.commit = AsyncMock()
         mock_db.refresh = AsyncMock()
 
