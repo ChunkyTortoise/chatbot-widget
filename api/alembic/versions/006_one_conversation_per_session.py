@@ -18,14 +18,6 @@ depends_on = None
 
 CONSTRAINT = "uq_conversations_chatbot_session"
 
-# Each conversation with the one it is merged into. chat_service picks the same one.
-MERGES = """
-    SELECT id, first_value(id) OVER (
-        PARTITION BY chatbot_id, session_id ORDER BY created_at, id
-    ) AS kept_id
-    FROM conversations
-"""
-
 
 def upgrade() -> None:
     # Taken first, so nothing changes between the merge and the constraint. It also
@@ -37,28 +29,41 @@ def upgrade() -> None:
     if CONSTRAINT in {constraint["name"] for constraint in existing}:
         return
 
+    # Each conversation to merge and the oldest one it goes into. chat_service picks
+    # the same one.
     op.execute(
-        f"""
-        UPDATE messages SET conversation_id = merges.kept_id
-        FROM ({MERGES}) AS merges
-        WHERE messages.conversation_id = merges.id AND merges.id <> merges.kept_id
+        """
+        CREATE TEMPORARY TABLE conversation_merges ON COMMIT DROP AS
+        SELECT id, kept_id FROM (
+            SELECT id, first_value(id) OVER (
+                PARTITION BY chatbot_id, session_id ORDER BY created_at, id
+            ) AS kept_id
+            FROM conversations
+        ) AS ranked
+        WHERE id <> kept_id
         """
     )
     op.execute(
-        f"""
+        """
+        UPDATE messages SET conversation_id = merges.kept_id
+        FROM conversation_merges AS merges
+        WHERE messages.conversation_id = merges.id
+        """
+    )
+    op.execute(
+        """
         UPDATE conversations SET message_count = (
             SELECT count(*) FROM messages WHERE conversation_id = conversations.id
         )
-        WHERE id IN (SELECT kept_id FROM ({MERGES}) AS merges WHERE id <> kept_id)
+        WHERE id IN (SELECT kept_id FROM conversation_merges)
         """
     )
     # Deleting a conversation deletes its messages, so only empty ones are deleted.
     # If one were left, the constraint would fail and undo the whole migration.
     op.execute(
-        f"""
-        DELETE FROM conversations USING ({MERGES}) AS merges
-        WHERE conversations.id = merges.id AND merges.id <> merges.kept_id
-        AND NOT EXISTS (
+        """
+        DELETE FROM conversations USING conversation_merges AS merges
+        WHERE conversations.id = merges.id AND NOT EXISTS (
             SELECT 1 FROM messages WHERE conversation_id = conversations.id
         )
         """

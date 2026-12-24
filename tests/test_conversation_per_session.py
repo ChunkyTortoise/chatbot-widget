@@ -294,9 +294,16 @@ def test_chat_continues_the_oldest_conversation(database, postgres, model, mock_
         reply = client.post(
             f"/chat/{bot_id}", json={"message": "hi", "session_id": "s"}
         )
+        same_time = [add_conversation(database, bot_id, "tie", 1) for _ in range(6)]
+        tie = client.post(
+            f"/chat/{bot_id}", json={"message": "hi", "session_id": "tie"}
+        )
         client.portal.call(engine.dispose)
+    assert tie.json()["conversation_id"] == str(min(same_time))
     assert reply.json()["conversation_id"] == str(oldest)
     assert conversations(database) == {
+        **dict.fromkeys(same_time, (0, [])),
+        min(same_time): (2, ["hi", "ok"]),
         oldest: (3, ["oldest", "hi", "ok"]),
         newer: (1, ["newer"]),
     }
@@ -314,7 +321,9 @@ def add_repeated_conversations(url):
     alone = add_conversation(url, bot, "alone", 1, ["x"], count=7)
     other = add_conversation(url, other_bot, "s", 1, ["o1"], count=None)
     add_conversation(url, other_bot, "s", 2, ["o2"])
+    same_time = [add_conversation(url, bot, "tie", 1) for _ in range(6)]
     return {
+        min(same_time): (0, []),
         kept: (3, ["a1", "a2", "c1"]),
         alone: (7, ["x"]),
         other: (2, ["o1", "o2"]),

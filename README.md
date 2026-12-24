@@ -274,7 +274,7 @@ docker compose up -d
 
 Without Docker, run the same two `python -m alembic` commands from the repo root with `DATABASE_URL` set. `stamp 005` only records that the tables are there. It does not add the vector index from migration 004.
 
-Migration 006 allows one conversation per chatbot and session. Conversations that share both are merged into the oldest one, which gets all of their messages, and then the unique constraint is added, all in one transaction. The API works before and after it. `alembic downgrade 005` drops the constraint but cannot split merged conversations.
+Migration 006 allows one conversation per chatbot and session. Conversations that share both are merged into the oldest one, which gets all of their messages, and then the unique constraint is added, all in one transaction. The ids of the conversations merged into it no longer exist. The API works before and after it. `alembic downgrade 005` drops the constraint but cannot split merged conversations.
 
 ### Behind a proxy
 
