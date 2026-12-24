@@ -173,7 +173,7 @@ def _worker(content, seconds=15, memory=512 * 1024 * 1024):
 
 
 def test_the_worker_stops_itself_after_its_cpu_time():
-    slow = _slow_pdf(pages=400, line=NO_TEXT * 10)
+    slow = _slow_pdf(pages=400, line=NO_TEXT * 40)  # several times the limit
     assert _worker(slow, seconds=1).returncode in (-signal.SIGXCPU, -signal.SIGKILL)
 
 
