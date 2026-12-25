@@ -1,6 +1,6 @@
 > Historical learning project, not representative of current production work. Start here: [llm-reviewer-path](https://github.com/ChunkyTortoise/llm-reviewer-path) and [DocExtract](https://github.com/ChunkyTortoise/docextract).
 
-![Tests](https://img.shields.io/badge/CI%20tests-286%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/CI%20tests-295%20passing-brightgreen)
 ![Python](https://img.shields.io/badge/python-3.12%2B-blue)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.141-009688)
 ![Next.js](https://img.shields.io/badge/Next.js-16.2-000000)
@@ -260,6 +260,22 @@ docker compose up -d
 
 This starts PostgreSQL 16 (with pgvector), Redis 7, and the FastAPI API on port 8000. All three listen on `127.0.0.1` only; put a reverse proxy with TLS in front of the API to serve other machines.
 
+### Update a database
+
+On an empty database the API creates its tables at startup. It does not change tables that already exist: those changes are Alembic migrations, and nothing in this repo runs them for you. Back up the database and stop the API first, because migration 006 locks the conversations table while it runs:
+
+```bash
+docker compose stop api
+# Once, for a database whose tables the API created (it has no alembic_version table):
+docker compose run --rm api python -m alembic stamp 005
+docker compose run --rm api python -m alembic upgrade head
+docker compose up -d
+```
+
+Without Docker, run the same two `python -m alembic` commands from the repo root with `DATABASE_URL` set. `stamp 005` only records that the tables are there. It does not add the vector index from migration 004.
+
+Migration 006 allows one conversation per chatbot and session. Conversations that share both are merged into the oldest one, which gets all of their messages, and then the unique constraint is added, all in one transaction. The ids of the conversations merged into it no longer exist. The API works before and after it. `alembic downgrade 005` drops the constraint but cannot split merged conversations.
+
 ### Behind a proxy
 
 The per-address limit needs the caller's address. With `TRUSTED_PROXY_HOPS=0` the API uses the address that connected to it, so behind a proxy all callers can share one limit. Set it to the number of proxies in front of the API: with `1`, the API uses the last entry of `X-Forwarded-For`, which your proxy writes. If you start `uvicorn` yourself, pass `--no-proxy-headers` as the Dockerfile, Compose file and `render.yaml` do; otherwise uvicorn can replace the connecting address with one from that header. Set the variable only when callers cannot reach the API except through those proxies, and check that yours appends to the header or replaces it.
@@ -313,8 +329,9 @@ pytest tests/ -v
 # Widget (not part of CI)
 (cd widget && npm install && npm test)
 
-# Counts: 273 Python + 13 dashboard run in CI, plus 22 widget tests.
-# Two of the Python tests need PostgreSQL (DATABASE_URL set) and one needs Linux.
+# Counts: 282 Python + 13 dashboard run in CI, plus 22 widget tests.
+# Eleven of the Python tests need PostgreSQL (DATABASE_URL set) and one needs Linux.
+# One more needs PostgreSQL with pgvector, which CI does not have, so it runs locally.
 ```
 
 ## Widget Embed Options
@@ -333,7 +350,8 @@ pytest tests/ -v
 2. Use `render.yaml`, which provisions API, PostgreSQL, and Redis
 3. Set environment variables in the Render dashboard, including `SUPABASE_JWT_SECRET` (the blueprint sets `ENVIRONMENT=production`, so startup fails without it) and `GEMINI_API_KEY`
 4. Make sure `DATABASE_URL` starts with `postgresql+asyncpg://`. The blueprint passes the database connection string as is, and the API needs the async driver prefix
-5. Set `TRUSTED_PROXY_HOPS` for the proxies in front of your service ([Behind a proxy](#behind-a-proxy)). The blueprint leaves it at `0`
+5. When you update an existing deployment, run the migrations yourself ([Update a database](#update-a-database)); the blueprint does not
+6. Set `TRUSTED_PROXY_HOPS` for the proxies in front of your service ([Behind a proxy](#behind-a-proxy)). The blueprint leaves it at `0`
 
 ## License
 
