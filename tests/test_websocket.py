@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from fastapi import FastAPI
 from starlette.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
 
 from api.dependencies import get_redis, get_session_factory
 from api.routes.chat import router
@@ -104,9 +105,10 @@ def test_ws_invalid_chatbot_closes_4004(ws_app, mock_redis):
 
     fake_id = str(uuid.uuid4())
     client = TestClient(ws_app)
-    with pytest.raises(Exception):
+    with pytest.raises(WebSocketDisconnect) as closed:
         with client.websocket_connect(f"/ws/chat/{fake_id}?session_id=s") as ws:
             ws.receive_json()
+    assert closed.value.code == 4004
 
 
 def test_ws_rate_limit(ws_app, bot_id, mock_redis):
