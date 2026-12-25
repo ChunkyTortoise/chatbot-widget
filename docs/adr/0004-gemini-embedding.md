@@ -1,7 +1,7 @@
 # ADR 0004: Gemini Embedding over OpenAI for Vectors
 
 **Status:** Accepted
-**Date:** 2025-12-15
+**Date:** 2026-04-16
 **Decision Makers:** Cayman Roden
 
 ## Context
