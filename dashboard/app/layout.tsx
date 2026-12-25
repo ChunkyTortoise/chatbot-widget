@@ -33,12 +33,6 @@ export default function RootLayout({
                 Dashboard
               </Link>
               <Link
-                href="/playground"
-                className="text-sm text-muted-foreground hover:text-foreground transition-colors"
-              >
-                Playground
-              </Link>
-              <Link
                 href="/dashboard/billing"
                 className="text-sm text-muted-foreground hover:text-foreground transition-colors"
               >
