@@ -20,7 +20,7 @@ Use Google's `gemini-embedding-2` (768-dim) via the `google-genai` SDK.
 
 Implementation in `api/services/embedder.py`:
 - One function for a search query and one for document chunks. Each puts the task in the text, in the format Google documents for `gemini-embedding-2`
-- Each chunk is sent as its own `Content`, at most 100 per request, and a response with a different number of vectors is an error
+- Each chunk is sent as its own `Content`, 50 per request, and a response with a different number of vectors is an error
 - Output dimensionality fixed at 768
 - Input truncation at 2,000 characters per text, including the task format (about 20 to 30 characters)
 - Client singleton with `lru_cache` to avoid repeated initialization

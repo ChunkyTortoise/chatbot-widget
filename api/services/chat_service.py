@@ -140,22 +140,29 @@ async def stream_response(
     # Build RAG context + check escalation triggers
     context_text = ""
     low_confidence = False
+    query_embedding = None
     try:
         query_embedding = await embed(user_message)
-        chunks = await similarity_search(
-            query_embedding, chatbot_id, settings.retrieval_top_k, db
-        )
-        if chunks:
-            context_parts = [row.chunk_text for row, _ in chunks]
-            context_text = "\n\n".join(context_parts)
-            # Check RAG confidence — high distance means low relevance
-            best_distance = min(dist for _, dist in chunks)
-            if best_distance > settings.rag_low_confidence_threshold:
-                low_confidence = True
-        else:
-            low_confidence = True
     except Exception as e:
-        logger.warning(f"RAG retrieval failed: {e}")
+        logger.warning(f"Question embedding failed: {e}")
+    embedding_failed = query_embedding is None
+
+    if query_embedding is not None:
+        try:
+            chunks = await similarity_search(
+                query_embedding, chatbot_id, settings.retrieval_top_k, db
+            )
+            if chunks:
+                context_parts = [row.chunk_text for row, _ in chunks]
+                context_text = "\n\n".join(context_parts)
+                # Check RAG confidence — high distance means low relevance
+                best_distance = min(dist for _, dist in chunks)
+                if best_distance > settings.rag_low_confidence_threshold:
+                    low_confidence = True
+            else:
+                low_confidence = True
+        except Exception as e:
+            logger.warning(f"RAG retrieval failed: {e}")
 
     # Check for explicit escalation phrases
     escalation_phrases = [
@@ -169,8 +176,13 @@ async def stream_response(
         phrase in user_message.lower() for phrase in escalation_phrases
     )
 
-    if low_confidence or explicit_escalation:
-        reason = "explicit_request" if explicit_escalation else "low_rag_confidence"
+    if low_confidence or embedding_failed or explicit_escalation:
+        if explicit_escalation:
+            reason = "explicit_request"
+        elif embedding_failed:
+            reason = "embedding_failed"
+        else:
+            reason = "low_rag_confidence"
         conv.needs_human_review = True
         conv.escalation_reason = reason
         await db.commit()
