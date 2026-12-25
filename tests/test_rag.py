@@ -41,11 +41,6 @@ class TestChunker:
         for chunk in chunks[:-1]:  # last chunk can be short
             assert len(chunk) <= 300  # allow some overage from sentence boundaries
 
-    def test_returns_list_of_strings(self):
-        from api.services.chunker import chunk_text
-        result = chunk_text("Some text here.")
-        assert isinstance(result, list)
-
 
 class TestEmbedder:
     @pytest.mark.asyncio

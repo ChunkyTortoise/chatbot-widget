@@ -1,29 +1,12 @@
-import pytest
+async def test_health_reports_healthy(client):
+    response = await client.get("/health")
+    assert response.status_code == 200
+    assert response.json() == {"status": "healthy", "db_ok": True, "redis_ok": True}
 
 
-@pytest.mark.asyncio
-async def test_health_endpoint(client, mock_db, mock_redis):
-    mock_db.execute = pytest.importorskip  # will be called
-    mock_db.execute = __import__("unittest.mock", fromlist=["AsyncMock"]).AsyncMock()
+async def test_health_reports_a_failing_database(client, mock_db):
+    mock_db.execute.side_effect = ConnectionError("database is down")
 
     response = await client.get("/health")
     assert response.status_code == 200
-    data = response.json()
-    assert "status" in data
-    assert "db_ok" in data
-    assert "redis_ok" in data
-
-
-@pytest.mark.asyncio
-async def test_health_returns_dict(client):
-    response = await client.get("/health")
-    data = response.json()
-    assert isinstance(data, dict)
-    assert set(data.keys()) >= {"status", "db_ok", "redis_ok"}
-
-
-@pytest.mark.asyncio
-async def test_health_status_field_exists(client):
-    response = await client.get("/health")
-    assert response.status_code == 200
-    assert response.json()["status"] in ("healthy", "degraded")
+    assert response.json() == {"status": "degraded", "db_ok": False, "redis_ok": True}

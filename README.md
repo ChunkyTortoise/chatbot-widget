@@ -1,6 +1,6 @@
 > Historical learning project, not representative of current production work. Start here: [llm-reviewer-path](https://github.com/ChunkyTortoise/llm-reviewer-path) and [DocExtract](https://github.com/ChunkyTortoise/docextract).
 
-![Tests](https://img.shields.io/badge/CI%20tests-316%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/CI%20tests-313%20passing-brightgreen)
 ![Python](https://img.shields.io/badge/python-3.12%2B-blue)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.141-009688)
 ![Next.js](https://img.shields.io/badge/Next.js-16.2-000000)
@@ -329,7 +329,7 @@ pytest tests/ -v
 # Widget (not part of CI)
 (cd widget && npm install && npm test)
 
-# Counts: 303 Python + 13 dashboard run in CI, plus 22 widget tests.
+# Counts: 300 Python + 13 dashboard run in CI, plus 22 widget tests.
 # Eleven of the Python tests need PostgreSQL (DATABASE_URL set) and one needs Linux.
 # One more needs PostgreSQL with pgvector, which CI does not have, so it runs locally.
 ```

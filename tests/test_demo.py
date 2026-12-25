@@ -1,7 +1,6 @@
 """Tests for demo UI and demo login functionality."""
 import html
 import re
-from pathlib import Path
 
 import pytest
 from httpx import AsyncClient
@@ -57,14 +56,6 @@ class TestDemoUI:
         assert "<code>&lt;/body&gt;</code>" in content
 
     @pytest.mark.asyncio
-    async def test_demo_ui_static_dir_exists(self) -> None:
-        """Static directory and demo.html should exist."""
-        static_dir = Path(__file__).resolve().parent.parent / "api" / "static"
-        assert static_dir.exists(), f"Static directory {static_dir} should exist"
-        demo_html = static_dir / "demo.html"
-        assert demo_html.exists(), f"demo.html should exist at {demo_html}"
-
-    @pytest.mark.asyncio
     async def test_demo_ui_no_external_links_in_head(self, client: AsyncClient) -> None:
         """Demo page head should not contain external CDN links (self-contained)."""
         response = await client.get("/demo")
@@ -111,16 +102,15 @@ class TestDemoChatbotResolution:
 
     @pytest.mark.asyncio
     async def test_chat_with_demo_id_in_demo_mode(
-        self, demo_client: AsyncClient, demo_chatbot_id: str
+        self, demo_client: AsyncClient, mock_anthropic, mock_embed
     ) -> None:
         """POST /chat/demo should work when DEMO_MODE=true."""
         response = await demo_client.post(
             "/api/v1/chat/demo",
             json={"message": "Hello", "session_id": "test-session"},
         )
-        # Note: This may fail if no LLM API key is configured, but the routing should work
-        # We're testing that "demo" is resolved, not the full chat flow
-        assert response.status_code in [200, 500]  # 500 if no API key, but routing worked
+        assert response.status_code == 200
+        assert response.json()["response"] == "Hello world!"
 
     @pytest.mark.asyncio
     async def test_chat_with_demo_id_disabled_in_production(

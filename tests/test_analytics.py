@@ -113,9 +113,9 @@ async def test_analytics_returns_stats(client, mock_db):
     )
     assert resp.status_code == 200
     data = resp.json()
-    assert "total_conversations" in data
-    assert "total_messages" in data
-    assert "avg_messages_per_conversation" in data
+    assert data["total_conversations"] == 5
+    assert data["total_messages"] == 12
+    assert data["avg_messages_per_conversation"] == 2.4
 
 
 @pytest.mark.asyncio
