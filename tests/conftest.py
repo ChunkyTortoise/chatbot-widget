@@ -58,7 +58,7 @@ def mock_anthropic():
                 yield token
 
         stream.text_stream = token_gen()
-        client.messages.stream.return_value = stream
+        client.messages.stream = MagicMock(return_value=stream)  # not a coroutine
         yield client
 
 
@@ -233,9 +233,3 @@ async def demo_client(mock_redis):
 
     app.dependency_overrides.clear()
     settings.demo_mode = original_demo_mode
-
-
-@pytest.fixture
-def demo_chatbot_id():
-    """Return the string 'demo' for demo chatbot ID resolution tests."""
-    return "demo"

@@ -1,5 +1,6 @@
 """Tests for demo UI and demo login functionality."""
-from pathlib import Path
+import html
+import re
 
 import pytest
 from httpx import AsyncClient
@@ -45,13 +46,14 @@ class TestDemoUI:
         # Check for widget endpoint reference
         assert "/widget/chatbot.min.js" in content
 
-    @pytest.mark.asyncio
-    async def test_demo_ui_static_dir_exists(self) -> None:
-        """Static directory and demo.html should exist."""
-        static_dir = Path(__file__).resolve().parent.parent / "api" / "static"
-        assert static_dir.exists(), f"Static directory {static_dir} should exist"
-        demo_html = static_dir / "demo.html"
-        assert demo_html.exists(), f"demo.html should exist at {demo_html}"
+    async def test_demo_ui_shows_the_whole_embed_tag(self, client: AsyncClient) -> None:
+        """The snippet's own tags are escaped, so a browser prints them."""
+        content = (await client.get("/demo")).text
+        block = re.search(r'<pre[^>]*id="embed-snippet">(.*?)</pre>', content, re.DOTALL)
+        shown = html.unescape(re.sub(r"<[^>]+>", "", block.group(1)))
+        assert shown.startswith('<script\n  src="')
+        assert shown.endswith('\n></script>')
+        assert "<code>&lt;/body&gt;</code>" in content
 
     @pytest.mark.asyncio
     async def test_demo_ui_no_external_links_in_head(self, client: AsyncClient) -> None:
@@ -100,16 +102,15 @@ class TestDemoChatbotResolution:
 
     @pytest.mark.asyncio
     async def test_chat_with_demo_id_in_demo_mode(
-        self, demo_client: AsyncClient, demo_chatbot_id: str
+        self, demo_client: AsyncClient, mock_anthropic, mock_embed
     ) -> None:
         """POST /chat/demo should work when DEMO_MODE=true."""
         response = await demo_client.post(
             "/api/v1/chat/demo",
             json={"message": "Hello", "session_id": "test-session"},
         )
-        # Note: This may fail if no LLM API key is configured, but the routing should work
-        # We're testing that "demo" is resolved, not the full chat flow
-        assert response.status_code in [200, 500]  # 500 if no API key, but routing worked
+        assert response.status_code == 200
+        assert response.json()["response"] == "Hello world!"
 
     @pytest.mark.asyncio
     async def test_chat_with_demo_id_disabled_in_production(

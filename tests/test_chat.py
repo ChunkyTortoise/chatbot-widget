@@ -48,17 +48,19 @@ async def test_rest_chat_with_chatbot(client, mock_db, mock_anthropic, mock_embe
 
     fake_conv = MagicMock()
     fake_conv.id = uuid.uuid4()
+    fake_conv.message_count = 0
 
     call_count = 0
 
     def execute_side_effect(*args, **kwargs):
         nonlocal call_count
         result = MagicMock()
-        if call_count == 0:
+        if call_count in (0, 1):  # the route's lookup, then stream_response's
             result.scalar_one_or_none.return_value = fake_chatbot
-        elif call_count == 1:
+        elif call_count == 2:
             result.scalar_one_or_none.return_value = None  # no existing conv
         else:
+            result.scalar_one_or_none.return_value = fake_conv
             result.scalars.return_value.all.return_value = []  # no history
         call_count += 1
         return result
@@ -76,8 +78,8 @@ async def test_rest_chat_with_chatbot(client, mock_db, mock_anthropic, mock_embe
             json={"message": "Hello", "session_id": "test-session"},
         )
 
-    # 200 or 404 depending on mock setup — just verify no crash
-    assert response.status_code in (200, 404, 500)
+    assert response.status_code == 200
+    assert response.json()["response"] == "Hello world!"
 
 
 class TestChatService:
@@ -110,9 +112,7 @@ class TestChatService:
             async for token in stream_response(chatbot_id, "session1", "Hello", mock_db):
                 tokens.append(token)
 
-            assert len(tokens) > 0
-            full = "".join(tokens)
-            assert len(full) > 0
+            assert tokens == ["Hello", " ", "world", "!"]
 
     @pytest.mark.asyncio
     async def test_stream_response_chatbot_not_found(self):

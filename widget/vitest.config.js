@@ -6,7 +6,7 @@ export default defineConfig({
     globals: true,
     coverage: {
       provider: "v8",
-      // Small tool floor is 70. Measured 0 percent: the tests copy functions instead of importing src/chatbot.js, so the floor is 0 until they do.
+      // Small tool floor is 70. Measured 0 percent: the tests run src/chatbot.js through new Function instead of importing it, so v8 does not count it and the floor is 0 until they import it.
       thresholds: { lines: 0 },
       include: ["src/**"],
       exclude: ["**/*.test.*", "**/__tests__/**", "dist/**"],
