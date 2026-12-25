@@ -5,6 +5,7 @@ from typing import AsyncGenerator
 
 import anthropic
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.config import settings
@@ -18,16 +19,26 @@ from api.services.webhook_dispatcher import dispatch_event
 logger = logging.getLogger(__name__)
 
 
-async def get_or_create_conversation(
+async def _find_conversation(
     chatbot_id: uuid.UUID, session_id: str, db: AsyncSession
-) -> Conversation:
+) -> Conversation | None:
+    # The oldest one, the same one migration 006 keeps.
     result = await db.execute(
-        select(Conversation).where(
+        select(Conversation)
+        .where(
             Conversation.chatbot_id == chatbot_id,
             Conversation.session_id == session_id,
         )
+        .order_by(Conversation.created_at, Conversation.id)
+        .limit(1)
     )
-    conv = result.scalar_one_or_none()
+    return result.scalar_one_or_none()
+
+
+async def get_or_create_conversation(
+    chatbot_id: uuid.UUID, session_id: str, db: AsyncSession
+) -> Conversation:
+    conv = await _find_conversation(chatbot_id, session_id, db)
     if not conv:
         conv = Conversation(
             id=uuid.uuid4(),
@@ -35,7 +46,16 @@ async def get_or_create_conversation(
             session_id=session_id,
             created_at=datetime.now(timezone.utc),
         )
-        db.add(conv)
+        try:
+            # A savepoint, so a conflict does not expire what the caller has loaded.
+            async with db.begin_nested():
+                db.add(conv)
+        except IntegrityError:
+            # Another message created it after the lookup.
+            conv = await _find_conversation(chatbot_id, session_id, db)
+            if not conv:
+                raise
+            return conv
         await db.commit()
         await db.refresh(conv)
     return conv
@@ -65,9 +85,14 @@ async def save_message(
     )
     db.add(msg)
 
-    # Increment conversation message_count
+    # Increment conversation message_count. The row is locked and read again, so
+    # messages saved at once are all counted. key_share is the lock that does not
+    # conflict with the one the message's foreign key takes.
     result = await db.execute(
-        select(Conversation).where(Conversation.id == conversation_id)
+        select(Conversation)
+        .where(Conversation.id == conversation_id)
+        .with_for_update(key_share=True)
+        .execution_options(populate_existing=True)
     )
     conv = result.scalar_one_or_none()
     if conv:
@@ -95,10 +120,10 @@ async def stream_response(
 
     # Get or create conversation
     conv = await get_or_create_conversation(chatbot_id, session_id, db)
-    is_new_conversation = conv.message_count == 0
 
     # Save user message
     await save_message(conv.id, "user", user_message, db)
+    is_new_conversation = conv.message_count == 1
 
     # Fire webhook for new conversations
     if is_new_conversation:

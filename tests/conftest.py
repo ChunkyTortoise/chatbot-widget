@@ -72,6 +72,7 @@ def mock_db():
     result.scalar_one.return_value = MagicMock()
     result.scalars.return_value.all.return_value = []
     session.execute.return_value = result
+    session.begin_nested = MagicMock(return_value=AsyncMock())  # a savepoint
     return session
 
 
