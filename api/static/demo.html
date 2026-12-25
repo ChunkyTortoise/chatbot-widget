@@ -150,17 +150,6 @@
             box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
         }
 
-        .btn-secondary {
-            background: transparent;
-            color: #fff;
-            border: 1.5px solid rgba(255, 255, 255, 0.3);
-        }
-
-        .btn-secondary:hover {
-            background: rgba(255, 255, 255, 0.1);
-            border-color: rgba(255, 255, 255, 0.5);
-        }
-
         /* ── Cold Start Banner ─────────────────────── */
         #waking-banner {
             background: var(--warning-bg);
@@ -510,10 +499,6 @@
                     </svg>
                     View on GitHub
                 </a>
-                <a href="https://github.com/chunkytortoise/chatbot-widget#readme" class="btn btn-secondary"
-                    target="_blank" rel="noopener">
-                    Get the Full Kit
-                </a>
             </div>
         </div>
     </header>
@@ -542,7 +527,7 @@
         <!-- Integration Snippet Section -->
         <section id="snippet-section">
             <h2 class="section-title">Add to Your Website</h2>
-            <p class="section-subtitle">Copy and paste this snippet before the closing <code></body></code> tag.</p>
+            <p class="section-subtitle">Copy and paste this snippet before the closing <code>&lt;/body&gt;</code> tag.</p>
 
             <div class="snippet-card">
                 <div class="snippet-header">
@@ -551,13 +536,13 @@
                         📋 Copy
                     </button>
                 </div>
-                <pre class="code-block" id="embed-snippet"><span class="tag"><script</span>
-                    <span class="attr">src</span> =<span class="value">"<span id="api-url-placeholder">https://your-api.com</span>/widget/chatbot.min.js"</span>
+                <pre class="code-block" id="embed-snippet"><span class="tag">&lt;script</span>
+  <span class="attr">src</span>=<span class="value">"<span id="api-url-placeholder">https://your-api.com</span>/widget/chatbot.min.js"</span>
   <span class="attr">data-chatbot-id</span>=<span class="value">"YOUR_CHATBOT_ID"</span>
   <span class="attr">data-api-key</span>=<span class="value">"YOUR_API_KEY"</span>
   <span class="attr">data-primary-color</span>=<span class="value">"#3B82F6"</span>
   <span class="attr">data-title</span>=<span class="value">"Chat with us"</span>
-<span class="tag">></script></span></pre>
+<span class="tag">&gt;&lt;/script&gt;</span></pre>
             </div>
         </section>
 
@@ -612,10 +597,6 @@
             <a href="https://github.com/chunkytortoise/chatbot-widget" class="btn btn-primary" target="_blank"
                 rel="noopener">
                 View on GitHub
-            </a>
-            <a href="https://github.com/chunkytortoise/chatbot-widget#readme" class="btn btn-secondary" target="_blank"
-                rel="noopener">
-                Get the Full Kit
             </a>
         </div>
 

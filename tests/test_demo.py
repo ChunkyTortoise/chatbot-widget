@@ -1,4 +1,6 @@
 """Tests for demo UI and demo login functionality."""
+import html
+import re
 from pathlib import Path
 
 import pytest
@@ -44,6 +46,15 @@ class TestDemoUI:
         content = response.text
         # Check for widget endpoint reference
         assert "/widget/chatbot.min.js" in content
+
+    async def test_demo_ui_shows_the_whole_embed_tag(self, client: AsyncClient) -> None:
+        """The snippet's own tags are escaped, so a browser prints them."""
+        content = (await client.get("/demo")).text
+        block = re.search(r'<pre[^>]*id="embed-snippet">(.*?)</pre>', content, re.DOTALL)
+        shown = html.unescape(re.sub(r"<[^>]+>", "", block.group(1)))
+        assert shown.startswith('<script\n  src="')
+        assert shown.endswith('\n></script>')
+        assert "<code>&lt;/body&gt;</code>" in content
 
     @pytest.mark.asyncio
     async def test_demo_ui_static_dir_exists(self) -> None:
