@@ -8,82 +8,6 @@ const WIDGET_SRC = readFileSync(
 );
 
 /**
- * Replicate parseMarkdown for unit testing.
- * The widget bundles this inside an IIFE, so we define it here as a standalone
- * copy for direct testing. This is the source of truth — if the widget's
- * parseMarkdown changes, these tests should be updated to match.
- */
-function parseMarkdown(text) {
-  var frag = document.createDocumentFragment();
-  var lines = text.split("\n");
-  var listItems = [];
-
-  function flushList() {
-    if (listItems.length === 0) return;
-    var ul = document.createElement("ul");
-    for (var i = 0; i < listItems.length; i++) {
-      var li = document.createElement("li");
-      appendInline(li, listItems[i]);
-      ul.appendChild(li);
-    }
-    frag.appendChild(ul);
-    listItems = [];
-  }
-
-  function appendInline(parent, str) {
-    var re =
-      /(\*\*(.+?)\*\*|\*(.+?)\*|`([^`]+)`|\[([^\]]+)\]\((https?:\/\/[^)]+)\))/g;
-    var last = 0;
-    var match;
-    while ((match = re.exec(str)) !== null) {
-      if (match.index > last) {
-        parent.appendChild(
-          document.createTextNode(str.slice(last, match.index)),
-        );
-      }
-      var el;
-      if (match[2] !== undefined) {
-        el = document.createElement("strong");
-        el.textContent = match[2];
-      } else if (match[3] !== undefined) {
-        el = document.createElement("em");
-        el.textContent = match[3];
-      } else if (match[4] !== undefined) {
-        el = document.createElement("code");
-        el.textContent = match[4];
-      } else if (match[5] !== undefined && match[6] !== undefined) {
-        el = document.createElement("a");
-        el.textContent = match[5];
-        el.href = match[6];
-        el.target = "_blank";
-        el.rel = "noopener noreferrer";
-      }
-      parent.appendChild(el);
-      last = re.lastIndex;
-    }
-    if (last < str.length) {
-      parent.appendChild(document.createTextNode(str.slice(last)));
-    }
-  }
-
-  for (var i = 0; i < lines.length; i++) {
-    var line = lines[i];
-    var listMatch = line.match(/^[-*] (.+)/);
-    if (listMatch) {
-      listItems.push(listMatch[1]);
-    } else {
-      flushList();
-      if (i > 0) {
-        frag.appendChild(document.createElement("br"));
-      }
-      appendInline(frag, line);
-    }
-  }
-  flushList();
-  return frag;
-}
-
-/**
  * Load the widget into jsdom by injecting a mock script tag.
  */
 function loadWidget() {
@@ -154,14 +78,19 @@ function loadWidget() {
   return { host, shadow: host?.shadowRoot, wsSendSpy, wsInstances };
 }
 
-// ---- parseMarkdown unit tests ----
+// ---- Bot message markdown ----
 
 describe("parseMarkdown", () => {
+  // Streams the text to the widget as a reply and returns the message it shows.
   function render(text) {
-    const frag = parseMarkdown(text);
-    const div = document.createElement("div");
-    div.appendChild(frag);
-    return div;
+    const { shadow, wsInstances } = loadWidget();
+    shadow.getElementById("bubble").click();
+    const receive = (data) =>
+      wsInstances[0].onmessage({ data: JSON.stringify(data) });
+    receive({ type: "start" });
+    receive({ type: "token", content: text });
+    receive({ type: "end" });
+    return shadow.querySelector(".msg.bot");
   }
 
   it("renders plain text as text node", () => {
